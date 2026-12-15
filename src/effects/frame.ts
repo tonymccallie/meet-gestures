@@ -97,13 +97,13 @@ export class Censor implements Effect {
   private static readonly MAX_MS = 60_000;
   private cache: { canvas?: OffscreenCanvas } = {};
   private tiny?: OffscreenCanvas;
-  private box: Box | null = null;
+  private boxes: Box[] = [];
   private lastSeen = 0;
   private usedHand = false;
 
   draw(ctx: Ctx, w: number, h: number, t: number, scene: Scene): boolean {
-    if (scene.middleFinger) {
-      this.box = scene.middleFinger;
+    if (scene.middleFingers.length) {
+      this.boxes = scene.middleFingers;
       this.lastSeen = t;
       this.usedHand = true;
     }
@@ -111,33 +111,36 @@ export class Censor implements Effect {
       if (t > Censor.MAX_MS || (t > Censor.MIN_MS && t - this.lastSeen > Censor.LINGER_MS)) return false;
     } else {
       if (t > Censor.FACE_MS) return false;
-      this.box = scene.face ?? { minX: 0.38, minY: 0.18, maxX: 0.62, maxY: 0.62 };
+      this.boxes = [scene.face ?? { minX: 0.38, minY: 0.18, maxX: 0.62, maxY: 0.62 }];
     }
-    if (!this.box) return true;
+    const snap = snapshot(ctx, w, h, this.cache);
+    for (const box of this.boxes) this.censor(ctx, snap, w, h, box);
+    return true;
+  }
 
+  private censor(ctx: Ctx, snap: OffscreenCanvas, w: number, h: number, box: Box): void {
     // Generous margins: the box lags the hand slightly.
     const pad = this.usedHand ? 0.35 : 0.15;
-    const bw = (this.box.maxX - this.box.minX) * w, bh = (this.box.maxY - this.box.minY) * h;
-    const x = Math.max(0, this.box.minX * w - bw * pad), y = Math.max(0, this.box.minY * h - bh * pad);
+    const bw = (box.maxX - box.minX) * w, bh = (box.maxY - box.minY) * h;
+    const x = Math.max(0, box.minX * w - bw * pad), y = Math.max(0, box.minY * h - bh * pad);
     const rw = Math.min(w - x, bw * (1 + pad * 2)), rh = Math.min(h - y, bh * (1 + pad * 2));
-    if (rw < 2 || rh < 2) return true;
+    if (rw < 2 || rh < 2) return;
 
     // Mosaic: shrink the region to a few blocks, then scale back up without smoothing.
     const block = Math.max(8, Math.round(Math.min(w, h) / 28));
     const cols = Math.max(1, Math.round(rw / block)), rows = Math.max(1, Math.round(rh / block));
     if (!this.tiny || this.tiny.width !== cols || this.tiny.height !== rows) this.tiny = new OffscreenCanvas(cols, rows);
-    const snap = snapshot(ctx, w, h, this.cache);
     const tc = this.tiny.getContext("2d")!;
-    tc.imageSmoothingEnabled = true;
     tc.drawImage(snap, x, y, rw, rh, 0, 0, cols, rows);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.tiny, 0, 0, cols, rows, x, y, cols * (rw / cols), rows * (rh / rows));
+    ctx.drawImage(this.tiny, 0, 0, cols, rows, x, y, rw, rh);
     ctx.imageSmoothingEnabled = true;
 
     // The bar.
     const barH = Math.max(18, Math.min(rh * 0.28, h * 0.07));
     const barW = Math.max(rw * 1.1, barH * 5.2);
     const cx = x + rw / 2, cy = y + rh / 2;
+    ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-0.12);
     ctx.fillStyle = "#000";
@@ -147,6 +150,72 @@ export class Censor implements Effect {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("CENSORED", 0, barH * 0.04, barW * 0.9);
+    ctx.restore();
+  }
+}
+
+/** The video cuts to TV color bars and a "please stand by" card, with static in and out. */
+export class TechnicalDifficulties implements Effect {
+  private static readonly DURATION = 3200;
+  private static readonly STATIC_MS = 220;
+
+  draw(ctx: Ctx, w: number, h: number, t: number): boolean {
+    if (t > TechnicalDifficulties.DURATION) return false;
+    const end = TechnicalDifficulties.DURATION - t;
+    const S = TechnicalDifficulties.STATIC_MS;
+    if (t < S || end < S) {
+      staticNoise(ctx, w, h, t < S ? t / S : end / S);
+      return true;
+    }
+    colorBars(ctx, w, h);
+
+    // The card.
+    const cw = w * 0.62, ch = h * 0.26;
+    ctx.fillStyle = "rgba(0,0,0,0.85)";
+    ctx.fillRect((w - cw) / 2, (h - ch) / 2, cw, ch);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = Math.max(2, h * 0.006);
+    ctx.strokeRect((w - cw) / 2 + h * 0.012, (h - ch) / 2 + h * 0.012, cw - h * 0.024, ch - h * 0.024);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${Math.round(ch * 0.2)}px "Courier New",Courier,monospace`;
+    ctx.fillText("WE'RE EXPERIENCING", w / 2, h / 2 - ch * 0.2, cw * 0.9);
+    ctx.fillText("TECHNICAL DIFFICULTIES", w / 2, h / 2 + ch * 0.02, cw * 0.9);
+    // Blinking "please stand by".
+    if (Math.floor(t / 500) % 2 === 0) {
+      ctx.font = `${Math.round(ch * 0.15)}px "Courier New",Courier,monospace`;
+      ctx.fillText("PLEASE STAND BY", w / 2, h / 2 + ch * 0.27, cw * 0.9);
+    }
     return true;
+  }
+}
+
+/** Classic color bars: seven bars, a reversed strip, and a dark base row. */
+function colorBars(ctx: Ctx, w: number, h: number): void {
+  const top = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"];
+  const mid = ["#0000c0", "#131313", "#c000c0", "#131313", "#00c0c0", "#131313", "#c0c0c0"];
+  const bw = w / 7;
+  top.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * bw, 0, bw + 1, h * 0.67); });
+  mid.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * bw, h * 0.67, bw + 1, h * 0.08); });
+  const base = [["#00214c", 1.25], ["#ffffff", 1.25], ["#32006a", 1.25], ["#131313", 1.25], ["#090909", 0.67], ["#131313", 0.67], ["#1d1d1d", 0.66]] as const;
+  let x = 0;
+  for (const [c, span] of base) {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, h * 0.75, bw * span + 1, h * 0.25);
+    x += bw * span;
+  }
+}
+
+/** Gray static over the frame; `amount` 0..1 is how much of the picture it hides. */
+function staticNoise(ctx: Ctx, w: number, h: number, amount: number): void {
+  ctx.fillStyle = `rgba(20,20,20,${0.4 + 0.6 * amount})`;
+  ctx.fillRect(0, 0, w, h);
+  const cell = Math.max(3, Math.round(Math.min(w, h) / 90));
+  const n = Math.round((w * h) / (cell * cell) * 0.35);
+  for (let i = 0; i < n; i++) {
+    const v = Math.floor(Math.random() * 255);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(Math.floor(Math.random() * w / cell) * cell, Math.floor(Math.random() * h / cell) * cell, cell, cell);
   }
 }

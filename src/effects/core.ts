@@ -74,8 +74,8 @@ function lerpBox(a: Box, b: Box, k: number): Box {
 /** Holds the running effects and draws them each frame. */
 export class EffectsLayer {
   private running: { effect: Effect; start: number }[] = [];
-  private target: Scene = { face: null, eyes: [], hands: [], middleFinger: null };
-  private scene: Scene = { face: null, eyes: [], hands: [], middleFinger: null };
+  private target: Scene = { face: null, eyes: [], hands: [], middleFingers: [] };
+  private scene: Scene = { face: null, eyes: [], hands: [], middleFingers: [] };
 
   add(effect: Effect): void {
     this.running.push({ effect, start: performance.now() });
@@ -100,7 +100,7 @@ export class EffectsLayer {
         return p ? { x: lerp(p.x, e.x, 0.25), y: lerp(p.y, e.y, 0.25) } : e;
       }),
       hands: t.hands,
-      middleFinger: t.middleFinger,
+      middleFingers: t.middleFingers,
     };
     const now = performance.now();
     // Frame-transforming effects first, so overlays land on the reworked image.

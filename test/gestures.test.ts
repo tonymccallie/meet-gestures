@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyFrame, GestureEngine, middleFingerBox, Stabilizer } from "../src/gestures.ts";
+import { classifyFrame, GestureEngine, middleFingerBoxes, Stabilizer } from "../src/gestures.ts";
 import type { Box, GestureId, HandObservation, Point } from "../src/types.ts";
 
 type Pose = "open" | "index" | "fist";
@@ -74,6 +74,25 @@ test("a hand cupped beside the ear, at ear height", () => {
   assert.equal(classifyFrame([hand("None", { minX: 0.27, minY: 0.42, maxX: 0.39, maxY: 0.72 })], FACE), null);
 });
 
+test("crying, at the positions measured live, and never an ear cup", () => {
+  // FACE: x 0.4-0.6 (fw 0.2), y 0.2-0.5 (fh 0.3). Live: fists at x≈0.05 and 1.05
+  // face widths, y≈0.85 face heights, 0.5-0.7 face heights tall.
+  const at = (fx: number, fy: number, fhgt: number): Box => {
+    const cx = 0.4 + fx * 0.2, cy = 0.2 + fy * 0.3, hh = fhgt * 0.3;
+    return { minX: cx - 0.04, minY: cy - hh / 2, maxX: cx + 0.04, maxY: cy + hh / 2 };
+  };
+  for (const y of [0.8, 0.9, 1.4]) {
+    const hands = [hand("None", at(0.05, y, 0.5), "fist"), hand("None", at(1.05, y, 0.7), "fist")];
+    assert.equal(classifyFrame(hands, FACE), "cry", `y=${y}`);
+  }
+});
+
+test("two hands at the face never count as an ear cup", () => {
+  const byEar: Box = { minX: 0.27, minY: 0.18, maxX: 0.39, maxY: 0.48 };
+  const other: Box = { minX: 0.62, minY: 0.18, maxX: 0.74, maxY: 0.48 };
+  assert.notEqual(classifyFrame([hand("None", byEar), hand("Open_Palm", other, "open", 0.3)], FACE), "earCup");
+});
+
 test("fists under both eyes is crying, not a facepalm", () => {
   // FACE spans x 0.4-0.6, y 0.2-0.5: fists at the cheeks either side of center.
   const left = hand("Closed_Fist", { minX: 0.41, minY: 0.3, maxX: 0.49, maxY: 0.42 }, "fist");
@@ -82,7 +101,8 @@ test("fists under both eyes is crying, not a facepalm", () => {
   // Both fists on the same side, or down at the chin: not crying.
   const sameSide = hand("Closed_Fist", { minX: 0.4, minY: 0.3, maxX: 0.47, maxY: 0.42 }, "fist");
   assert.notEqual(classifyFrame([left, sameSide], FACE), "cry");
-  const low = hand("Closed_Fist", { minX: 0.51, minY: 0.48, maxX: 0.59, maxY: 0.6 }, "fist");
+  // Well under the chin (past the 1.6 face heights crying reaches while rubbing).
+  const low = hand("Closed_Fist", { minX: 0.51, minY: 0.66, maxX: 0.59, maxY: 0.78 }, "fist");
   assert.notEqual(classifyFrame([left, low], FACE), "cry");
 });
 
@@ -93,11 +113,14 @@ test("middle finger: only the middle finger extended", () => {
   const at = (fx: number, fy: number) => ({ x: box.minX + w * fx, y: box.maxY - hgt * fy });
   let flip = withPoint(withPoint(f, 11, at(0.5, 0.84)), 12, at(0.5, 1));
   assert.equal(classifyFrame([flip], FACE), "middleFinger");
-  assert.ok(middleFingerBox([flip]));
+  assert.equal(middleFingerBoxes([flip]).length, 1);
+  // Both hands.
+  const other = { ...flip, landmarks: flip.landmarks.map((p) => ({ x: p.x + 0.6, y: p.y })) };
+  assert.equal(classifyFrame([flip, other], FACE), "doubleMiddleFinger");
   // Index up as well is not it (that's closer to a peace sign).
   flip = withPoint(withPoint(flip, 7, at(0.35, 0.84)), 8, at(0.35, 1));
   assert.notEqual(classifyFrame([flip], FACE), "middleFinger");
-  assert.equal(middleFingerBox([flip]), null);
+  assert.deepEqual(middleFingerBoxes([flip]), []);
 });
 
 /** An upright hand with index and middle up, ring and pinky curled; optionally crossed. */

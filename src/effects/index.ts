@@ -1,6 +1,6 @@
 import type { EffectId } from "../types.ts";
 import type { Effect } from "./core.ts";
-import { Censor, Glitch, ZoomPunch } from "./frame.ts";
+import { Censor, Glitch, TechnicalDifficulties, ZoomPunch } from "./frame.ts";
 import { Disco, Lasers, RainCloud, Sparkles, Spotlight, Tears, ThoughtBubble, VignettePulse } from "./overlays.ts";
 import { CodeRain, MathEquations } from "./text.ts";
 import { Balloons, Bubbles, Confetti, EmojiBurst, EmojiRain, Fireworks, Hearts, Snow } from "./particles.ts";
@@ -21,6 +21,7 @@ const FACTORIES: Record<EffectId, (emoji: string) => Effect> = {
   disco: () => new Disco(),
   tears: () => new Tears(),
   censor: () => new Censor(),
+  technicalDifficulties: () => new TechnicalDifficulties(),
   snow: () => new Snow(),
   bubbles: () => new Bubbles(),
   glitch: () => new Glitch(),

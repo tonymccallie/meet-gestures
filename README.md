@@ -17,14 +17,15 @@ A Chrome extension that recognizes hand gestures in Google Meet.
 | 👐 Jazz hands | Sparkles |
 | 😭 Crying (fists under both eyes) | Tears |
 | 🖕 Middle finger | Censored: pixelated with a "CENSORED" bar while you hold it |
+| 🖕🖕 Double middle finger | Technical difficulties: TV color bars and "please stand by" (both hands censored too) |
 | 🤦 Facepalm (open hand over your face) | 🤦 emoji burst |
 | 🤫 Shush (finger to lips) | Mute microphone |
 | 👂 Cup your ear, held 1s | Unmute microphone |
 | ✊ Fist, held 1.5s | Off (assign anything) |
 
-Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 21 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
+Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 22 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
 
-Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.
+Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, technical difficulties, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.
 
 Raising your hand isn't included, because Meet detects that gesture itself.
 

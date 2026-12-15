@@ -136,10 +136,9 @@ function isCrossed(h: Hand): boolean {
   return tips > 0 && dist(i, m) < 0.35 * h.size;
 }
 
-/** The box of a hand showing a middle finger, if any (for censoring it). */
-export function middleFingerBox(observed: HandObservation[]): Box | null {
-  const h = observed.map((o) => describe(o, null)).find(isMiddleFinger);
-  return h ? h.box : null;
+/** Boxes of the hands showing a middle finger (for censoring them). */
+export function middleFingerBoxes(observed: HandObservation[]): Box[] {
+  return observed.map((o) => describe(o, null)).filter(isMiddleFinger).map((h) => h.box);
 }
 
 /** Index finger up with its tip over the mouth: lower half of the face box, roughly centered. */
@@ -192,16 +191,28 @@ function isCrying(a: Hand, b: Hand, face: Box | null): boolean {
   const closed = (h: Hand) => h.raw.gesture === "Closed_Fist" || h.raw.gesture === "None";
   const atEye = (h: Hand) => {
     const cx = (h.box.minX + h.box.maxX) / 2, cy = (h.box.minY + h.box.maxY) / 2;
+    // Measured live: fists sat at the face box's left and right edges (x -0.1..1.1
+    // in face widths), 0.8-1.5 face heights down while rubbing, 0.5-0.8 tall.
     return (
-      cx > face.minX - 0.15 * fw && cx < face.maxX + 0.15 * fw &&
-      cy > face.minY + 0.25 * fh && cy < face.minY + 0.85 * fh &&
+      cx > face.minX - 0.35 * fw && cx < face.maxX + 0.35 * fw &&
+      cy > face.minY + 0.2 * fh && cy < face.minY + 1.6 * fh &&
       // Fist-sized, not a whole flat hand.
-      h.box.maxY - h.box.minY < 0.75 * fh
+      h.box.maxY - h.box.minY < 0.95 * fh
     );
   };
   const ca = (a.box.minX + a.box.maxX) / 2, cb = (b.box.minX + b.box.maxX) / 2;
   const opposite = (ca - midX) * (cb - midX) < 0;
   return closed(a) && closed(b) && atEye(a) && atEye(b) && opposite;
+}
+
+/** Whether at least `n` hands are within about a face-width of the face. */
+function nearFace(hands: Hand[], face: Box | null, n: number): boolean {
+  if (!face) return false;
+  const fw = face.maxX - face.minX, fh = face.maxY - face.minY;
+  return hands.filter((h) => {
+    const cx = (h.box.minX + h.box.maxX) / 2, cy = (h.box.minY + h.box.maxY) / 2;
+    return cx > face.minX - fw && cx < face.maxX + fw && cy > face.minY - 0.5 * fh && cy < face.maxY + 0.6 * fh;
+  }).length >= n;
 }
 
 /** Two hands making a heart: index tips touching above, thumb tips touching below. */
@@ -221,7 +232,9 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
   const hands = observed.map((h) => describe(h, face));
 
   // Censoring should win over anything else in the frame.
-  if (hands.some(isMiddleFinger)) return "middleFinger";
+  const flips = hands.filter(isMiddleFinger).length;
+  if (flips >= 2) return "doubleMiddleFinger";
+  if (flips === 1) return "middleFinger";
   // Gestures made at the face come first: they'd otherwise read as other gestures.
   if (hands.some((h) => isShush(h, face))) return "shush";
   if (hands.length >= 2 && isHeart(hands[0]!, hands[1]!)) return "heart";
@@ -244,7 +257,8 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
   if (pair("Victory")) return "doublePeace";
   if (pair("Thumb_Up")) return "doubleThumbsUp";
   if (free.filter((h) => is(h, "Open_Palm") && fingersUp(h)).length >= 2) return "jazzHands";
-  if (free.some((h) => isEarCup(h, face))) return "earCup";
+  // Two hands at the face is never an ear cup (crying rubs both eyes, for one).
+  if (free.filter((h) => isEarCup(h, face)).length === 1 && !nearFace(hands, face, 2)) return "earCup";
 
   if (count("Victory") === 1) return "peace";
   if (count("Thumb_Up") === 1) return "thumbsUp";
@@ -288,6 +302,7 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
     cry: 600,
     // Censoring should kick in as fast as the frame count allows.
     middleFinger: 0,
+    doubleMiddleFinger: 0,
     crossed: 700,
     doubleCrossed: 450,
     fist: 1500,
@@ -304,6 +319,7 @@ const PAIRS: Partial<Record<GestureId, GestureId>> = {
   thumbsUp: "doubleThumbsUp",
   peace: "doublePeace",
   crossed: "doubleCrossed",
+  middleFinger: "doubleMiddleFinger",
 };
 const SINGLE_OF = Object.fromEntries(Object.entries(PAIRS).map(([one, two]) => [two, one])) as Partial<Record<GestureId, GestureId>>;
 

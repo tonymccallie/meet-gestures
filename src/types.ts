@@ -13,6 +13,7 @@ export type GestureId =
   | "earCup"
   | "cry"
   | "middleFinger"
+  | "doubleMiddleFinger"
   | "crossed"
   | "doubleCrossed"
   | "fist";
@@ -38,7 +39,8 @@ export type EffectId =
   | "burst"
   | "emojiRain"
   | "tears"
-  | "censor";
+  | "censor"
+  | "technicalDifficulties";
 
 /** What a gesture does: an in-video effect, a Meet action, or nothing. */
 export type ActionId = EffectId | "reaction" | "mute" | "unmute" | "off";
@@ -92,8 +94,8 @@ export interface Scene {
   /** Both eyes, when known. */
   eyes: Point[];
   hands: Box[];
-  /** The hand currently showing a middle finger, so it can be censored. */
-  middleFinger: Box | null;
+  /** Hands currently showing a middle finger, so they can be censored. */
+  middleFingers: Box[];
 }
 
 // Messages over the MessagePort between the page (main world) and the recognizer iframe.
