@@ -1,6 +1,6 @@
 // Effects made of many moving pieces that cross the whole frame.
 import {
-  clamp01, EMOJI_FONT, easeOutBack, PALETTE, pick, rand, shade,
+  clamp01, EMOJI_FONT, easeOutBack, envelope, PALETTE, pick, rand, shade,
   type Ctx, type Effect,
 } from "./core.ts";
 
@@ -91,72 +91,79 @@ export class Confetti implements Effect {
   }
 }
 
-/** Rockets that climb, burst into sparks, and fall away under gravity. */
+/** Bursts that bloom in the sky, trail glowing sparks, and fall away under gravity. */
 export class Fireworks implements Effect {
-  private static readonly DURATION = 4600;
-  private shells = Array.from({ length: 7 }, (_, i) => {
-    const color = pick(PALETTE);
+  private static readonly DURATION = 5000;
+  private static readonly LIFE = 2.1; // seconds per burst
+  private static readonly HUES = [0, 30, 50, 120, 190, 220, 280, 320];
+  private bursts = Array.from({ length: 8 }, (_, i) => {
+    const hue = pick(Fireworks.HUES);
+    // Some bursts are two-tone.
+    const hue2 = Math.random() < 0.4 ? pick(Fireworks.HUES) : hue;
     return {
-      x0: rand(0.1, 0.9),
-      x1: rand(0.15, 0.85),
-      apex: rand(0.12, 0.4),
-      launch: i * 420 + rand(0, 200),
-      climb: rand(550, 800),
-      color,
-      sparks: Array.from({ length: 56 }, (_, k) => ({
-        angle: (k / 56) * Math.PI * 2 + rand(-0.05, 0.05),
-        speed: rand(0.18, 0.3),
-        color: Math.random() < 0.2 ? "#ffffff" : color,
+      x: rand(0.12, 0.88),
+      y: rand(0.12, 0.45),
+      at: i * 380 + rand(0, 180),
+      size: rand(0.32, 0.46),
+      sparks: Array.from({ length: 90 }, (_, k) => ({
+        angle: (k / 90) * Math.PI * 2 + rand(-0.04, 0.04),
+        speed: rand(0.75, 1),
+        hue: k % 2 ? hue : hue2,
+        glitter: Math.random() < 0.25,
       })),
     };
   });
 
   draw(ctx: Ctx, w: number, h: number, t: number): boolean {
     if (t > Fireworks.DURATION) return false;
+    // A slightly darker sky makes the bursts pop.
+    ctx.fillStyle = `rgba(0,0,25,${0.3 * envelope(t, Fireworks.DURATION, 300, 900)})`;
+    ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
     const scale = Math.min(w, h);
-    for (const s of this.shells) {
-      const tl = t - s.launch;
-      if (tl < 0) continue;
-      if (tl < s.climb) {
-        // Rising rocket with a short trail.
-        const p = tl / s.climb;
-        const e = 1 - (1 - p) ** 2;
-        const x = (s.x0 + (s.x1 - s.x0) * e) * w, y = (1.02 - (1.02 - s.apex) * e) * h;
-        const g = ctx.createLinearGradient(x, y, x, y + scale * 0.08);
-        g.addColorStop(0, "rgba(255,240,200,0.9)");
-        g.addColorStop(1, "rgba(255,200,120,0)");
-        ctx.strokeStyle = g;
-        ctx.lineWidth = Math.max(2, scale * 0.006);
+    const width = Math.max(2, scale * 0.007);
+
+    for (const b of this.bursts) {
+      const sec = (t - b.at) / 1000;
+      if (sec < 0 || sec > Fireworks.LIFE) continue;
+      const fade = clamp01(1 - sec / Fireworks.LIFE);
+      const cx = b.x * w, cy = b.y * h;
+      const reach = b.size * scale;
+      // Fast bloom that slows, with gravity pulling everything down.
+      const at = (s: number, sp: { angle: number; speed: number }) => {
+        const r = reach * sp.speed * (1 - Math.exp(-s * 3.5));
+        return { x: cx + Math.cos(sp.angle) * r, y: cy + Math.sin(sp.angle) * r + 0.1 * scale * s * s };
+      };
+
+      // Flash and lingering glow at the center.
+      const flash = Math.max(0, 1 - sec / 0.25);
+      const glowR = reach * (0.35 + 0.5 * (1 - fade));
+      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+      glow.addColorStop(0, `hsla(${b.sparks[0]!.hue},100%,85%,${0.25 * fade + 0.6 * flash})`);
+      glow.addColorStop(1, `hsla(${b.sparks[0]!.hue},100%,60%,0)`);
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - glowR, cy - glowR, glowR * 2, glowR * 2);
+
+      for (const sp of b.sparks) {
+        const head = at(sec, sp);
+        const tail = at(Math.max(0, sec - 0.28), sp);
+        const twinkle = sp.glitter ? 0.4 + 0.6 * Math.abs(Math.sin(sec * 40 + sp.angle * 9)) : 1;
+        const a = fade * twinkle;
+        // A trail that fades in from nothing to the spark's color.
+        const trail = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+        trail.addColorStop(0, `hsla(${sp.hue},100%,60%,0)`);
+        trail.addColorStop(1, `hsla(${sp.hue},100%,65%,${a})`);
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + scale * 0.08);
+        ctx.moveTo(tail.x, tail.y);
+        ctx.lineTo(head.x, head.y);
         ctx.stroke();
-        continue;
-      }
-      const sec = (tl - s.climb) / 1000;
-      const fade = clamp01(1 - sec / 1.6);
-      if (fade <= 0) continue;
-      const cx = s.x1 * w, cy = s.apex * h;
-      for (const sp of s.sparks) {
-        // Fast outward burst that slows, then gravity takes over.
-        const r = sp.speed * scale * (1 - Math.exp(-sec * 3.2));
-        const x = cx + Math.cos(sp.angle) * r;
-        const y = cy + Math.sin(sp.angle) * r + 0.12 * scale * sec * sec;
-        ctx.globalAlpha = fade * (0.7 + 0.3 * Math.sin(sec * 30 + sp.angle * 7)); // crackle
-        ctx.fillStyle = sp.color;
+        ctx.fillStyle = `hsla(${sp.hue},100%,85%,${a})`;
         ctx.beginPath();
-        ctx.arc(x, y, Math.max(1.5, scale * 0.005 * (0.5 + fade)), 0, Math.PI * 2);
+        ctx.arc(head.x, head.y, width * 0.55, 0, Math.PI * 2);
         ctx.fill();
-      }
-      // Brief flash at the burst.
-      if (sec < 0.15) {
-        ctx.globalAlpha = 1 - sec / 0.15;
-        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, scale * 0.12);
-        g.addColorStop(0, "rgba(255,255,255,0.9)");
-        g.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(cx - scale * 0.12, cy - scale * 0.12, scale * 0.24, scale * 0.24);
       }
     }
     return true;
