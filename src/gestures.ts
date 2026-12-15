@@ -121,6 +121,54 @@ function isShush(h: Hand, face: Box | null): boolean {
   );
 }
 
+/**
+ * A hand cupped beside the ear: right next to the face (not over it), at ear
+ * height, fingers pointing up, about face-sized. A raised hand sits higher and
+ * farther out; a chin or cheek rest sits lower.
+ */
+function isEarCup(h: Hand, face: Box | null): boolean {
+  if (!face || h.coversFace || (h.raw.gesture !== "Open_Palm" && h.raw.gesture !== "None")) return false;
+  const fw = face.maxX - face.minX, fh = face.maxY - face.minY;
+  const cx = (h.box.minX + h.box.maxX) / 2, cy = (h.box.minY + h.box.maxY) / 2;
+  let gap: number;
+  if (cx < face.minX) gap = face.minX - h.box.maxX;
+  else if (cx > face.maxX) gap = h.box.minX - face.maxX;
+  else return false;
+  const height = h.box.maxY - h.box.minY;
+  const w = h.lm[WRIST], tip = h.lm[MIDDLE_TIP];
+  return (
+    gap < 0.35 * fw &&
+    cy > face.minY + 0.1 * fh &&
+    cy < face.maxY &&
+    height > 0.5 * fh &&
+    height < 1.6 * fh &&
+    !!(w && tip) && w.y - tip.y > 0.2 * height
+  );
+}
+
+/**
+ * Both fists under the eyes, boo-hoo style: two closed hands over the face,
+ * one each side of its center, from eye to cheek height.
+ */
+function isCrying(a: Hand, b: Hand, face: Box | null): boolean {
+  if (!face) return false;
+  const fw = face.maxX - face.minX, fh = face.maxY - face.minY;
+  const midX = (face.minX + face.maxX) / 2;
+  const closed = (h: Hand) => h.raw.gesture === "Closed_Fist" || h.raw.gesture === "None";
+  const atEye = (h: Hand) => {
+    const cx = (h.box.minX + h.box.maxX) / 2, cy = (h.box.minY + h.box.maxY) / 2;
+    return (
+      cx > face.minX - 0.15 * fw && cx < face.maxX + 0.15 * fw &&
+      cy > face.minY + 0.25 * fh && cy < face.minY + 0.85 * fh &&
+      // Fist-sized, not a whole flat hand.
+      h.box.maxY - h.box.minY < 0.75 * fh
+    );
+  };
+  const ca = (a.box.minX + a.box.maxX) / 2, cb = (b.box.minX + b.box.maxX) / 2;
+  const opposite = (ca - midX) * (cb - midX) < 0;
+  return closed(a) && closed(b) && atEye(a) && atEye(b) && opposite;
+}
+
 /** Two hands making a heart: index tips touching above, thumb tips touching below. */
 function isHeart(a: Hand, b: Hand): boolean {
   const ai = a.lm[INDEX_TIP], bi = b.lm[INDEX_TIP], at = a.lm[THUMB_TIP], bt = b.lm[THUMB_TIP];
@@ -140,6 +188,7 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
   // Gestures made at the face come first: they'd otherwise read as other gestures.
   if (hands.some((h) => isShush(h, face))) return "shush";
   if (hands.length >= 2 && isHeart(hands[0]!, hands[1]!)) return "heart";
+  if (hands.length >= 2 && isCrying(hands[0]!, hands[1]!, face)) return "cry";
   if (hands.some((h) => h.coversFace && (h.raw.gesture === "Open_Palm" || h.raw.gesture === "None"))) {
     return "facepalm";
   }
@@ -153,6 +202,7 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
   if (pair("Victory")) return "doublePeace";
   if (pair("Thumb_Up")) return "doubleThumbsUp";
   if (free.filter((h) => is(h, "Open_Palm") && fingersUp(h)).length >= 2) return "jazzHands";
+  if (free.some((h) => isEarCup(h, face))) return "earCup";
 
   if (count("Victory") === 1) return "peace";
   if (count("Thumb_Up") === 1) return "thumbsUp";
@@ -190,6 +240,8 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
     facepalm: 500,
     shush: 600,
     // Unmutes by default: make it deliberate.
+    earCup: 1000,
+    cry: 600,
     fist: 1500,
   },
   minFrames: 3,

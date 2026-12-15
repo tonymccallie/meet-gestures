@@ -212,47 +212,6 @@ export class Sparkles implements Effect {
   }
 }
 
-/** Comic-book rays bursting out from behind your head. */
-export class Starburst implements Effect {
-  private static readonly DURATION = 2800;
-  private static readonly RAYS = 28;
-
-  draw(ctx: Ctx, w: number, h: number, t: number, scene: Scene): boolean {
-    if (t > Starburst.DURATION) return false;
-    const env = envelope(t, Starburst.DURATION, 120, 600);
-    const f = facePx(scene, w, h);
-    const reach = Math.hypot(w, h) * easeOutBack(t / 300);
-    const hole = Math.max(f.fw, f.fh) * 0.75;
-
-    // Keep the rays off your face, so they read as being behind you.
-    ctx.beginPath();
-    ctx.rect(0, 0, w, h);
-    ctx.ellipse(f.x, f.y, hole * 0.85, hole * 1.05, 0, 0, Math.PI * 2);
-    ctx.clip("evenodd");
-
-    const spin = (t / 1000) * 0.25;
-    const step = (Math.PI * 2) / Starburst.RAYS;
-    ctx.globalAlpha = 0.5 * env;
-    for (let i = 0; i < Starburst.RAYS; i++) {
-      const a = i * step + spin;
-      ctx.fillStyle = i % 2 ? "#ffd23f" : "#ff8c42";
-      ctx.beginPath();
-      ctx.moveTo(f.x, f.y);
-      ctx.lineTo(f.x + Math.cos(a) * reach, f.y + Math.sin(a) * reach);
-      ctx.lineTo(f.x + Math.cos(a + step) * reach, f.y + Math.sin(a + step) * reach);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // Pop of light at the start.
-    if (t < 220) {
-      ctx.globalAlpha = 0.6 * (1 - t / 220);
-      ctx.fillStyle = "#fffbe6";
-      ctx.fillRect(0, 0, w, h);
-    }
-    return true;
-  }
-}
-
 /** Colored lights sweep the room while the color shifts. */
 export class Disco implements Effect {
   private static readonly DURATION = 6000;

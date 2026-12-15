@@ -10,6 +10,8 @@ export type GestureId =
   | "jazzHands"
   | "facepalm"
   | "shush"
+  | "earCup"
+  | "cry"
   | "fist";
 
 export type EffectId =
@@ -21,7 +23,8 @@ export type EffectId =
   | "lasers"
   | "spotlight"
   | "sparkles"
-  | "starburst"
+  | "codeRain"
+  | "mathEquations"
   | "disco"
   | "snow"
   | "bubbles"

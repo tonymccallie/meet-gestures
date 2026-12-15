@@ -62,6 +62,30 @@ test("one open palm is nothing; two upright open palms are jazz hands", () => {
   );
 });
 
+test("a hand cupped beside the ear, at ear height", () => {
+  // FACE spans x 0.4-0.6, y 0.2-0.5. A face-height hand just left of it.
+  const byEar: Box = { minX: 0.27, minY: 0.18, maxX: 0.39, maxY: 0.48 };
+  assert.equal(classifyFrame([hand("None", byEar)], FACE), "earCup");
+  assert.equal(classifyFrame([hand("Open_Palm", byEar)], FACE), "earCup");
+  // Raised high above the head (a hand raise), or out at the frame edge: no.
+  assert.equal(classifyFrame([hand("Open_Palm", { minX: 0.27, minY: -0.1, maxX: 0.39, maxY: 0.18 })], FACE), null);
+  assert.equal(classifyFrame([hand("Open_Palm", { minX: 0.05, minY: 0.18, maxX: 0.17, maxY: 0.48 })], FACE), null);
+  // Lower, at the jaw and below (resting your head on your hand): no.
+  assert.equal(classifyFrame([hand("None", { minX: 0.27, minY: 0.42, maxX: 0.39, maxY: 0.72 })], FACE), null);
+});
+
+test("fists under both eyes is crying, not a facepalm", () => {
+  // FACE spans x 0.4-0.6, y 0.2-0.5: fists at the cheeks either side of center.
+  const left = hand("Closed_Fist", { minX: 0.41, minY: 0.3, maxX: 0.49, maxY: 0.42 }, "fist");
+  const right = hand("None", { minX: 0.51, minY: 0.3, maxX: 0.59, maxY: 0.42 }, "fist");
+  assert.equal(classifyFrame([left, right], FACE), "cry");
+  // Both fists on the same side, or down at the chin: not crying.
+  const sameSide = hand("Closed_Fist", { minX: 0.4, minY: 0.3, maxX: 0.47, maxY: 0.42 }, "fist");
+  assert.notEqual(classifyFrame([left, sameSide], FACE), "cry");
+  const low = hand("Closed_Fist", { minX: 0.51, minY: 0.48, maxX: 0.59, maxY: 0.6 }, "fist");
+  assert.notEqual(classifyFrame([left, low], FACE), "cry");
+});
+
 test("heart hands: index tips touching above thumb tips touching", () => {
   const left = withPoint(withPoint(hand("None", { minX: 0.3, minY: 0.5, maxX: 0.5, maxY: 0.8 }), 8, { x: 0.5, y: 0.52 }), 4, { x: 0.5, y: 0.75 });
   const right = withPoint(withPoint(hand("None", { minX: 0.5, minY: 0.5, maxX: 0.7, maxY: 0.8 }), 8, { x: 0.51, y: 0.52 }), 4, { x: 0.51, y: 0.75 });
