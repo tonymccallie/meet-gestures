@@ -406,15 +406,16 @@ export class Tears implements Effect {
  * by your face says "This is fine."
  */
 export class ThisIsFine implements Effect {
-  private static readonly DURATION = 5500;
-  private readonly flames = Array.from({ length: 26 }, (_, i) => ({
-    x: (i + rand(-0.3, 0.3)) / 25,
+  private static readonly DURATION = 6500;
+  private readonly flames = Array.from({ length: 22 }, (_, i) => ({
+    x: (i + rand(-0.25, 0.25)) / 21,
     phase: rand(0, Math.PI * 2),
-    speed: rand(0.006, 0.011),
-    width: rand(0.05, 0.08),
+    speed: rand(0.0018, 0.003),
+    width: rand(0.07, 0.1),
+    curl: Math.random() < 0.5 ? -1 : 1,
   }));
-  private readonly embers = Array.from({ length: 50 }, () => ({
-    x: rand(0, 1), phase: rand(0, 1), speed: rand(0.00012, 0.00028), size: rand(0.002, 0.005), drift: rand(0, Math.PI * 2),
+  private readonly embers = Array.from({ length: 28 }, () => ({
+    x: rand(0, 1), phase: rand(0, 1), speed: rand(0.00005, 0.0001), size: rand(0.004, 0.008), drift: rand(0, Math.PI * 2),
   }));
   private readonly smoke = Array.from({ length: 14 }, (_, i) => ({ x: i / 13, r: rand(0.09, 0.15), phase: rand(0, Math.PI * 2) }));
 
@@ -422,7 +423,7 @@ export class ThisIsFine implements Effect {
     if (t > ThisIsFine.DURATION) return false;
     const env = envelope(t, ThisIsFine.DURATION, 900, 800);
     // The fire builds over the first two seconds.
-    const grow = easeOutCubic(t / 2000) * env;
+    const grow = easeOutCubic(t / 2800) * env;
 
     // Warm, smoky tint over the whole room.
     ctx.globalCompositeOperation = "multiply";
@@ -438,8 +439,8 @@ export class ThisIsFine implements Effect {
     ctx.fillStyle = haze;
     ctx.fillRect(0, 0, w, smokeDepth * 1.6);
     for (const s of this.smoke) {
-      const x = (s.x + t * 0.00002 * (s.phase > 3 ? 1 : -1)) * w;
-      const y = smokeDepth * (0.6 + 0.25 * Math.sin(t / 900 + s.phase));
+      const x = (s.x + t * 0.00001 * (s.phase > 3 ? 1 : -1)) * w;
+      const y = smokeDepth * (0.6 + 0.25 * Math.sin(t / 1800 + s.phase));
       const r = s.r * w;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(55, 48, 45, ${0.5 * env})`);
@@ -448,34 +449,37 @@ export class ThisIsFine implements Effect {
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
 
-    // Flames: tall at the edges, low in the middle so they don't cover you.
-    for (const f of this.flames) {
+    // Cartoon flames: flat red, orange and yellow layers, one dark outline around
+    // the whole fire. Tall at the edges, low in the middle so they don't cover you.
+    const shapes = this.flames.map((f) => {
       const edge = Math.abs(f.x - 0.5) * 2;
-      const flicker = 0.8 + 0.2 * Math.sin(t * f.speed + f.phase) + 0.08 * Math.sin(t * f.speed * 2.7 + f.phase);
-      const fh = h * (0.07 + 0.78 * edge ** 1.8) * flicker * grow;
-      if (fh < 2) continue;
-      const fw = w * f.width * (0.7 + 0.5 * edge);
-      const x = f.x * w;
-      const sway = Math.sin(t / 260 + f.phase) * fw * 0.35;
-      for (const [scale, inner, outer] of [
-        [1, "rgba(230, 60, 10, 0.8)", "rgba(200, 30, 0, 0)"],
-        [0.66, "rgba(255, 140, 30, 0.85)", "rgba(255, 90, 20, 0)"],
-        [0.34, "rgba(255, 220, 110, 0.9)", "rgba(255, 170, 60, 0)"],
-      ] as const) {
-        const hh = fh * scale, ww = fw * (0.4 + 0.6 * scale);
-        const g = ctx.createLinearGradient(0, h, 0, h - hh);
-        g.addColorStop(0, inner);
-        g.addColorStop(0.55, inner);
-        g.addColorStop(1, outer);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(x - ww / 2, h);
-        ctx.bezierCurveTo(x - ww / 2, h - hh * 0.45, x + sway - ww * 0.15, h - hh * 0.7, x + sway, h - hh);
-        ctx.bezierCurveTo(x + sway + ww * 0.15, h - hh * 0.7, x + ww / 2, h - hh * 0.45, x + ww / 2, h);
-        ctx.closePath();
-        ctx.fill();
-      }
+      const flicker = 0.85 + 0.15 * Math.sin(t * f.speed + f.phase);
+      return {
+        x: f.x * w,
+        fh: h * (0.07 + 0.78 * edge ** 1.8) * flicker * grow,
+        fw: w * f.width * (0.7 + 0.5 * edge),
+        sway: Math.sin(t / 900 + f.phase) * 0.25,
+        curl: f.curl,
+      };
+    }).filter((f) => f.fh > 2);
+    const tongue = (f: (typeof shapes)[number], scale: number, grow = 0) => {
+      const hh = f.fh * scale, ww = f.fw * (0.3 + 0.7 * scale) + grow * 2;
+      const tipX = f.x + f.sway * f.fw + f.curl * ww * 0.25, tipY = h - hh - grow;
+      ctx.beginPath();
+      ctx.moveTo(f.x - ww / 2, h + 4);
+      // A round bulb low down, narrowing to a tip that hooks to one side.
+      ctx.bezierCurveTo(f.x - ww * 1.05, h - hh * 0.5, f.x - ww * 0.2 + f.sway * f.fw, h - hh * 0.62, tipX, tipY);
+      ctx.bezierCurveTo(f.x + ww * 0.3 + f.sway * f.fw, h - hh * 0.6, f.x + ww * 1.05, h - hh * 0.5, f.x + ww / 2, h + 4);
+      ctx.closePath();
+    };
+    const line = Math.max(2.5, h * 0.008);
+    ctx.fillStyle = "#5a1206";
+    for (const f of shapes) { tongue(f, 1, line); ctx.fill(); }
+    for (const [scale, color] of [[1, "#e8401c"], [0.62, "#ff9419"], [0.3, "#ffd83d"]] as const) {
+      ctx.fillStyle = color;
+      for (const f of shapes) { tongue(f, scale); ctx.fill(); }
     }
+
     // Glow along the floor.
     ctx.globalCompositeOperation = "lighter";
     const glow = ctx.createLinearGradient(0, h, 0, h * 0.55);
@@ -484,20 +488,23 @@ export class ThisIsFine implements Effect {
     ctx.fillStyle = glow;
     ctx.fillRect(0, h * 0.55, w, h * 0.45);
 
-    // Embers drifting up.
+    ctx.globalCompositeOperation = "source-over";
+    // Chunky embers drifting up: little diamonds, cartoon style.
     for (const e of this.embers) {
       const k = (e.phase + t * e.speed) % 1;
-      const y = h * (1 - k * 0.9);
-      const x = (e.x + Math.sin(k * 8 + e.drift) * 0.02) * w;
-      ctx.fillStyle = `rgba(255, ${160 + Math.round(80 * (1 - k))}, 60, ${(1 - k) * grow})`;
+      const y = h * (1 - k * 0.85);
+      const x = (e.x + Math.sin(k * 5 + e.drift) * 0.03) * w;
+      const r = e.size * h * (1 - k * 0.5);
+      ctx.globalAlpha = (1 - k) * grow;
+      ctx.fillStyle = k < 0.4 ? "#ffd83d" : "#ff9419";
       ctx.beginPath();
-      ctx.arc(x, y, e.size * h, 0, Math.PI * 2);
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.7, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.7, y);
       ctx.fill();
     }
-    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
 
     // "This is fine." beside your face, once the fire is going.
-    const pop = easeOutBack((t - 1300) / 350) * (1 - clamp01((t - (ThisIsFine.DURATION - 600)) / 500));
+    const pop = easeOutBack((t - 1800) / 400) * (1 - clamp01((t - (ThisIsFine.DURATION - 600)) / 500));
     if (pop <= 0) return true;
     const f = facePx(scene, w, h);
     const size = Math.max(16, h * 0.06);
