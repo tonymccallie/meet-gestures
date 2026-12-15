@@ -100,6 +100,27 @@ test("middle finger: only the middle finger extended", () => {
   assert.equal(middleFingerBox([flip]), null);
 });
 
+/** An upright hand with index and middle up, ring and pinky curled; optionally crossed. */
+function twoFingers(box: Box, crossed: boolean, gesture = "None"): HandObservation {
+  const w = box.maxX - box.minX, hgt = box.maxY - box.minY;
+  const at = (fx: number, fy: number) => ({ x: box.minX + w * fx, y: box.maxY - hgt * fy });
+  let h = hand(gesture, box, "fist");
+  // Extend index (5-8, knuckle at x .35) and middle (9-12, knuckle at x .5).
+  const [ix, mx] = crossed ? [0.52, 0.4] : [0.3, 0.55];
+  h = withPoint(withPoint(h, 7, at(ix, 0.84)), 8, at(ix, 1));
+  h = withPoint(withPoint(h, 11, at(mx, 0.84)), 12, at(mx, 1));
+  return h;
+}
+
+test("crossed fingers, one and both hands", () => {
+  assert.equal(classifyFrame([twoFingers(LEFT_OF_HEAD, true)], FACE), "crossed");
+  // MediaPipe may call it a peace sign; crossing still wins.
+  assert.equal(classifyFrame([twoFingers(LEFT_OF_HEAD, true, "Victory")], FACE), "crossed");
+  assert.equal(classifyFrame([twoFingers(LEFT_OF_HEAD, true), twoFingers(RIGHT_OF_HEAD, true)], FACE), "doubleCrossed");
+  // Uncrossed with a Victory label is a peace sign.
+  assert.equal(classifyFrame([twoFingers(LEFT_OF_HEAD, false, "Victory")], FACE), "peace");
+});
+
 test("heart hands: index tips touching above thumb tips touching", () => {
   const left = withPoint(withPoint(hand("None", { minX: 0.3, minY: 0.5, maxX: 0.5, maxY: 0.8 }), 8, { x: 0.5, y: 0.52 }), 4, { x: 0.5, y: 0.75 });
   const right = withPoint(withPoint(hand("None", { minX: 0.5, minY: 0.5, maxX: 0.7, maxY: 0.8 }), 8, { x: 0.51, y: 0.52 }), 4, { x: 0.51, y: 0.75 });

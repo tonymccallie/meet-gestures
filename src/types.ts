@@ -13,6 +13,8 @@ export type GestureId =
   | "earCup"
   | "cry"
   | "middleFinger"
+  | "crossed"
+  | "doubleCrossed"
   | "fist";
 
 export type EffectId =

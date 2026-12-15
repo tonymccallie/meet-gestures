@@ -16,6 +16,8 @@ export const GESTURES: GestureInfo[] = [
   { id: "thumbsDown", glyph: "👎", name: "Thumbs down", how: "One thumb down", default: { action: "rainCloud", emoji: "👎" } },
   { id: "peace", glyph: "✌️", name: "Peace sign", how: "One hand", default: { action: "balloons", emoji: "✌️" } },
   { id: "doublePeace", glyph: "✌️✌️", name: "Double peace", how: "Both hands", default: { action: "disco", emoji: "✌️" } },
+  { id: "crossed", glyph: "🤞", name: "Fingers crossed", how: "Index and middle crossed", default: { action: "burst", emoji: "🤞" } },
+  { id: "doubleCrossed", glyph: "🤞🤞", name: "Double crossed", how: "Both hands", default: { action: "emojiRain", emoji: "🍀" } },
   { id: "rock", glyph: "🤟", name: "Rock on", how: "Thumb, index and pinky out", default: { action: "lasers", emoji: "🤟" } },
   { id: "pointUp", glyph: "☝️", name: "Point up", how: "Index finger up, away from your face", default: { action: "spotlight", emoji: "☝️" } },
   { id: "heart", glyph: "🫶", name: "Heart hands", how: "Fingertips and thumbs touching", default: { action: "hearts", emoji: "❤️" } },

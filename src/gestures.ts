@@ -5,8 +5,10 @@ import type { Box, FrameObservation, GestureId, HandObservation, Point } from ".
 // MediaPipe hand landmark indices.
 const WRIST = 0;
 const THUMB_TIP = 4;
+const INDEX_MCP = 5;
 const INDEX_PIP = 6;
 const INDEX_TIP = 8;
+const MIDDLE_MCP = 9;
 const MIDDLE_PIP = 10;
 const MIDDLE_TIP = 12;
 const RING_PIP = 14;
@@ -119,6 +121,21 @@ function isMiddleFinger(h: Hand): boolean {
   );
 }
 
+/**
+ * Index and middle fingers up and crossed: their tips have swapped sides compared
+ * with their knuckles. Measured along the knuckle line, so a tilted hand still works.
+ */
+function isCrossed(h: Hand): boolean {
+  const i = h.lm[INDEX_TIP], m = h.lm[MIDDLE_TIP], ik = h.lm[INDEX_MCP], mk = h.lm[MIDDLE_MCP];
+  if (!i || !m || !ik || !mk) return false;
+  if (!extended(h, INDEX_TIP, INDEX_PIP) || !extended(h, MIDDLE_TIP, MIDDLE_PIP)) return false;
+  if (extended(h, RING_TIP, RING_PIP) || extended(h, PINKY_TIP, PINKY_PIP)) return false;
+  const axis = { x: mk.x - ik.x, y: mk.y - ik.y };
+  const tips = (i.x - m.x) * axis.x + (i.y - m.y) * axis.y;
+  // Uncrossed, the index tip sits on the index side (negative along the axis).
+  return tips > 0 && dist(i, m) < 0.35 * h.size;
+}
+
 /** The box of a hand showing a middle finger, if any (for censoring it). */
 export function middleFingerBox(observed: HandObservation[]): Box | null {
   const h = observed.map((o) => describe(o, null)).find(isMiddleFinger);
@@ -219,6 +236,11 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
   const pair = (g: string) =>
     count(g) >= 1 && free.filter((h) => h.raw.gesture === g && h.raw.score >= PARTNER_SCORE).length >= 2;
 
+  // Crossed fingers can read as a peace sign, so check them first.
+  const crossed = free.filter(isCrossed).length;
+  if (crossed >= 2) return "doubleCrossed";
+  if (crossed === 1) return "crossed";
+
   if (pair("Victory")) return "doublePeace";
   if (pair("Thumb_Up")) return "doubleThumbsUp";
   if (free.filter((h) => is(h, "Open_Palm") && fingersUp(h)).length >= 2) return "jazzHands";
@@ -266,6 +288,8 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
     cry: 600,
     // Censoring should kick in as fast as the frame count allows.
     middleFinger: 0,
+    crossed: 700,
+    doubleCrossed: 450,
     fist: 1500,
   },
   minFrames: 3,
@@ -276,7 +300,11 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
 };
 
 /** Two-hand gestures and their one-hand versions. */
-const PAIRS: Partial<Record<GestureId, GestureId>> = { thumbsUp: "doubleThumbsUp", peace: "doublePeace" };
+const PAIRS: Partial<Record<GestureId, GestureId>> = {
+  thumbsUp: "doubleThumbsUp",
+  peace: "doublePeace",
+  crossed: "doubleCrossed",
+};
 const SINGLE_OF = Object.fromEntries(Object.entries(PAIRS).map(([one, two]) => [two, one])) as Partial<Record<GestureId, GestureId>>;
 
 /** Debounces per-frame labels into one event per deliberate gesture. */
