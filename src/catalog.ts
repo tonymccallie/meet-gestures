@@ -61,6 +61,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: "technicalDifficulties", name: "Technical difficulties", group: "Effects" },
   { id: "tears", name: "Tears", group: "Effects" },
   { id: "thoughtBubble", name: "Thought bubble", group: "Effects" },
+  { id: "thisIsFine", name: "This is fine (room on fire)", group: "Effects" },
   { id: "vignettePulse", name: "Vignette pulse", group: "Effects" },
   { id: "zoomPunch", name: "Zoom punch", group: "Effects" },
   { id: "burst", name: "Emoji burst", group: "Emoji effects", emoji: "any" },

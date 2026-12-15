@@ -35,6 +35,7 @@ export type EffectId =
   | "glitch"
   | "zoomPunch"
   | "thoughtBubble"
+  | "thisIsFine"
   | "vignettePulse"
   | "burst"
   | "emojiRain"

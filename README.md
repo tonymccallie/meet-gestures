@@ -29,7 +29,7 @@ In a meeting, a small pill (bottom left; drag it anywhere) turns gestures on and
 
 Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 22 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
 
-Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, technical difficulties, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.
+Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, technical difficulties, thought bubble, this is fine (room on fire), vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.
 
 Raising your hand isn't included, because Meet detects that gesture itself.
 
