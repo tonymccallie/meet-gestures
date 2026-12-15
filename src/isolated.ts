@@ -21,22 +21,34 @@ function flush(): void {
   }
 }
 
+let frame: HTMLIFrameElement | null = null;
+
 function injectRecognizer(): void {
-  const frame = document.createElement("iframe");
+  frame = document.createElement("iframe");
   frame.src = chrome.runtime.getURL("recognizer.html");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
   // Not display:none, which can stop the frame from getting a GPU context.
   frame.style.cssText =
     "position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none;";
-  frame.addEventListener("load", () => {
+  const current = frame;
+  current.addEventListener("load", () => {
     const channel = new MessageChannel();
-    frame.contentWindow?.postMessage({ [BRIDGE_TAG]: true, type: "port" }, "*", [channel.port1]);
+    current.contentWindow?.postMessage({ [BRIDGE_TAG]: true, type: "port" }, "*", [channel.port1]);
     mainPort = channel.port2;
     flush();
   });
-  document.body.appendChild(frame);
+  // On <html>, not <body>: Meet rebuilds the body when you join a call.
+  document.documentElement.appendChild(current);
 }
+
+// Meet can still remove the frame; when it does, start a new one (and a new channel).
+setInterval(() => {
+  if (frame && !frame.isConnected) {
+    console.debug("[meet-gestures] recognizer frame was removed; re-injecting");
+    injectRecognizer();
+  }
+}, 2000);
 
 window.addEventListener("message", (e: MessageEvent) => {
   if (e.source !== window || e.data?.[BRIDGE_TAG] !== true) return;

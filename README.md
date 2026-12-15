@@ -6,7 +6,6 @@ A Chrome extension that recognizes hand gestures in Google Meet.
 | --- | --- |
 | Thumbs up | Sends a thumbs-up reaction in Meet (draws one into your video if the reaction bar isn't available) |
 | Facepalm, an open hand over your face | Sends a facepalm reaction, or draws one into your video |
-| Raised open palm | Raises your hand in Meet |
 | Peace sign | Balloons rise across your video |
 | Peace sign with both hands | Confetti |
 
@@ -29,7 +28,7 @@ To try the effects without making gestures, run this in the Meet tab's console:
 
 ```js
 postMessage({ __meetGestures: true, type: "simulate", gesture: "peace" }, location.origin)
-// also: "doublePeace", "thumbsUp", "facepalm", "raiseHand"
+// also: "doublePeace", "thumbsUp", "facepalm"
 ```
 
 Logs are under `[meet-gestures]` at the Verbose level.
@@ -50,7 +49,6 @@ Logs are under `[meet-gestures]` at the Verbose level.
 
 ## Before publishing to the Chrome Web Store
 
-- [ ] Verify the reaction and raise-hand labels against a live meeting
 - [ ] Privacy policy (camera frames processed locally, settings in `chrome.storage.sync`, no data collected)
 - [ ] Store screenshots and a 440×280 promo tile
 - [ ] `npm run package` builds `meet-gestures.zip`

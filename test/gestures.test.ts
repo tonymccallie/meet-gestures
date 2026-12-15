@@ -24,22 +24,14 @@ const OVER_FACE: Box = { minX: 0.38, minY: 0.18, maxX: 0.62, maxY: 0.48 };
 const BESIDE_HEAD: Box = { minX: 0.1, minY: 0.1, maxX: 0.25, maxY: 0.35 };
 const LOW: Box = { minX: 0.1, minY: 0.7, maxX: 0.25, maxY: 0.95 };
 
-test("open palm over the face is a facepalm, not a raised hand", () => {
+test("open palm over the face is a facepalm", () => {
   assert.equal(classifyFrame([hand("Open_Palm", OVER_FACE)], FACE), "facepalm");
   assert.equal(classifyFrame([hand("None", OVER_FACE)], FACE), "facepalm");
 });
 
-test("open palm beside the head is a raised hand", () => {
-  assert.equal(classifyFrame([hand("Open_Palm", BESIDE_HEAD)], FACE), "raiseHand");
-});
-
-test("open palm below the chin, or pointing down, is not a raised hand", () => {
-  assert.equal(classifyFrame([hand("Open_Palm", LOW)], FACE), null);
-  assert.equal(classifyFrame([hand("Open_Palm", BESIDE_HEAD, { fingersDown: true })], FACE), null);
-});
-
-test("raised hand works with no known face", () => {
-  assert.equal(classifyFrame([hand("Open_Palm", LOW)], null), "raiseHand");
+test("open palm away from the face is nothing (Meet handles hand raising itself)", () => {
+  assert.equal(classifyFrame([hand("Open_Palm", BESIDE_HEAD)], FACE), null);
+  assert.equal(classifyFrame([hand("Open_Palm", LOW)], null), null);
 });
 
 test("peace, double peace, thumbs up", () => {

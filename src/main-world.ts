@@ -3,7 +3,7 @@
 // replaced by a generated track: frames pass through untouched unless an effect is
 // running, and a downscaled copy goes to the recognizer about 10 times a second.
 import { Balloons, Confetti, EffectsLayer, EmojiBurst } from "./effects.ts";
-import { raiseHand, sendReaction } from "./meet-actions.ts";
+import { sendReaction } from "./meet-actions.ts";
 import {
   BRIDGE_TAG,
   DEFAULT_SETTINGS,
@@ -56,7 +56,11 @@ window.addEventListener("message", (e: MessageEvent) => {
 toIsolated({ [BRIDGE_TAG]: true, type: "main-hello" });
 
 function attachRecognizer(p: MessagePort): void {
+  // A new port means a new recognizer frame (Meet removed the old one).
+  port?.close();
   port = p;
+  recognizerReady = false;
+  inFlightSince = null;
   port.onmessage = (e: MessageEvent<FromRecognizer>) => {
     const msg = e.data;
     if (msg.type === "ready") {
@@ -92,11 +96,6 @@ async function onGesture(g: GestureId): Promise<void> {
       // Meet's reaction set may not include a facepalm; draw one into the video instead.
       if ((await sendReaction("🤦", /face ?palm/)) === "unavailable") effects.add(new EmojiBurst("🤦"));
       break;
-    case "raiseHand": {
-      const r = await raiseHand();
-      if (r === "unavailable") log("raise hand button not found");
-      break;
-    }
     case "peace":
       effects.add(new Balloons());
       break;

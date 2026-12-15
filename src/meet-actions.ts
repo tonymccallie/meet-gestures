@@ -4,8 +4,6 @@
 // Labels are English-only for now.
 
 const LABELS = {
-  raiseHand: /^raise hand/i,
-  lowerHand: /^lower hand/i,
   reactionsToggle: /^(send a reaction|reactions|show reactions)/i,
 };
 
@@ -28,15 +26,7 @@ async function waitForButton(label: RegExp, timeoutMs = 1200): Promise<HTMLEleme
   return null;
 }
 
-export type ActionResult = "done" | "already" | "unavailable";
-
-export async function raiseHand(): Promise<ActionResult> {
-  if (findButton(LABELS.lowerHand)) return "already";
-  const btn = findButton(LABELS.raiseHand);
-  if (!btn) return "unavailable";
-  btn.click();
-  return "done";
-}
+export type ActionResult = "done" | "unavailable";
 
 /**
  * Sends a Meet reaction, opening the reactions bar if needed. A reaction button

@@ -2,9 +2,6 @@
 // Pure logic, no browser APIs, so it can be unit tested in Node.
 import type { Box, FrameObservation, GestureId, HandObservation, Point } from "./types.ts";
 
-// MediaPipe hand landmark indices.
-const WRIST = 0;
-const MIDDLE_TIP = 12;
 
 const MIN_SCORE = 0.6;
 /** Fraction of the face box a hand must cover to count as a facepalm. */
@@ -61,20 +58,6 @@ function isConfident(hand: HandObservation, gesture: string): boolean {
   return hand.gesture === gesture && hand.score >= MIN_SCORE;
 }
 
-/** Open palm held upright (fingers above the wrist), and not lower than the chin when a face is known. */
-function isRaisedHand(hand: HandObservation, face: Box | null): boolean {
-  if (!isConfident(hand, "Open_Palm")) return false;
-  const box = boundingBox(hand.landmarks);
-  const height = box.maxY - box.minY;
-  const wrist = hand.landmarks[WRIST];
-  const tip = hand.landmarks[MIDDLE_TIP];
-  if (!wrist || !tip || height <= 0) return false;
-  // Image y grows downward: fingers up means the tip is well above the wrist.
-  if (wrist.y - tip.y < 0.5 * height) return false;
-  if (face && box.minY > face.maxY) return false;
-  return true;
-}
-
 /**
  * Classifies a single frame. Returns the strongest gesture present, or null.
  * `face` should be the remembered face box (see FaceMemory), not just this frame's.
@@ -90,7 +73,6 @@ export function classifyFrame(hands: HandObservation[], face: Box | null): Gestu
   if (peaces >= 2) return "doublePeace";
   if (peaces === 1) return "peace";
   if (free.some((h) => isConfident(h, "Thumb_Up"))) return "thumbsUp";
-  if (free.some((h) => isRaisedHand(h, face))) return "raiseHand";
   return null;
 }
 
@@ -109,7 +91,6 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
   holdMs: {
     thumbsUp: 450,
     facepalm: 500,
-    raiseHand: 600,
     // Longer than doublePeace, so raising two hands one after the other
     // gives the second hand time to arrive.
     peace: 700,

@@ -1,25 +1,23 @@
-export type GestureId = "thumbsUp" | "facepalm" | "raiseHand" | "peace" | "doublePeace";
+export type GestureId = "thumbsUp" | "facepalm" | "peace" | "doublePeace";
 
 export interface Settings {
   enabled: boolean;
   gestures: {
     thumbsUp: boolean;
     facepalm: boolean;
-    raiseHand: boolean;
     peace: boolean;
   };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
-  gestures: { thumbsUp: true, facepalm: true, raiseHand: true, peace: true },
+  gestures: { thumbsUp: true, facepalm: true, peace: true },
 };
 
 /** Which settings toggle controls a gesture. */
 export const GESTURE_SETTING: Record<GestureId, keyof Settings["gestures"]> = {
   thumbsUp: "thumbsUp",
   facepalm: "facepalm",
-  raiseHand: "raiseHand",
   peace: "peace",
   doublePeace: "peace",
 };
