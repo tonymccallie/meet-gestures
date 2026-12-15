@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meet Gestures settings</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Meet Gestures</h1>
+      <label class="switch master">
+        <span>Enabled</span>
+        <input type="checkbox" id="enabled" role="switch" />
+        <span class="track" aria-hidden="true"></span>
+      </label>
+    </header>
+
+    <p class="hint">Hold a gesture for about half a second while your camera is on.</p>
+
+    <fieldset id="gestures">
+      <legend>Gestures</legend>
+
+      <label class="switch row">
+        <span class="glyph" aria-hidden="true">👍</span>
+        <span class="text"><strong>Thumbs up</strong><small>Sends a thumbs-up reaction</small></span>
+        <input type="checkbox" data-gesture="thumbsUp" role="switch" />
+        <span class="track" aria-hidden="true"></span>
+      </label>
+
+      <label class="switch row">
+        <span class="glyph" aria-hidden="true">🤦</span>
+        <span class="text"><strong>Facepalm</strong><small>Hand over your face sends a facepalm</small></span>
+        <input type="checkbox" data-gesture="facepalm" role="switch" />
+        <span class="track" aria-hidden="true"></span>
+      </label>
+
+      <label class="switch row">
+        <span class="glyph" aria-hidden="true">✋</span>
+        <span class="text"><strong>Raise hand</strong><small>Open palm, raised, raises your hand in Meet</small></span>
+        <input type="checkbox" data-gesture="raiseHand" role="switch" />
+        <span class="track" aria-hidden="true"></span>
+      </label>
+
+      <label class="switch row">
+        <span class="glyph" aria-hidden="true">✌️</span>
+        <span class="text"><strong>Peace sign</strong><small>Balloons; with both hands, confetti</small></span>
+        <input type="checkbox" data-gesture="peace" role="switch" />
+        <span class="track" aria-hidden="true"></span>
+      </label>
+    </fieldset>
+
+    <p class="privacy">Video is analyzed on this device and never leaves it.</p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

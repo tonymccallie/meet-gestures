@@ -1,0 +1,200 @@
+// Main-world content script: runs in Meet's own JS context at document_start, before
+// Meet's scripts, so it can wrap getUserMedia. Each camera track Meet asks for is
+// replaced by a generated track: frames pass through untouched unless an effect is
+// running, and a downscaled copy goes to the recognizer about 10 times a second.
+import { Balloons, Confetti, EffectsLayer, EmojiBurst } from "./effects.ts";
+import { raiseHand, sendReaction } from "./meet-actions.ts";
+import {
+  BRIDGE_TAG,
+  DEFAULT_SETTINGS,
+  GESTURE_SETTING,
+  type BridgeMessage,
+  type FromRecognizer,
+  type GestureId,
+  type Settings,
+  type ToRecognizer,
+} from "./types.ts";
+
+const SAMPLE_WIDTH = 320;
+const SAMPLE_INTERVAL_MS = 100;
+/** If the recognizer never answers a frame, stop waiting after this long. */
+const IN_FLIGHT_TIMEOUT_MS = 2000;
+
+const log = (...args: unknown[]) => console.debug("[meet-gestures]", ...args);
+
+let settings: Settings = DEFAULT_SETTINGS;
+let port: MessagePort | null = null;
+let recognizerReady = false;
+let inFlightSince: number | null = null;
+let lastSample = 0;
+const effects = new EffectsLayer();
+
+// ---- Bridge to the isolated content script ----
+
+function toIsolated(msg: BridgeMessage): void {
+  window.postMessage(msg, location.origin);
+}
+
+window.addEventListener("message", (e: MessageEvent) => {
+  if (e.source !== window || e.data?.[BRIDGE_TAG] !== true) return;
+  const msg = e.data as BridgeMessage;
+  switch (msg.type) {
+    case "isolated-hello":
+      toIsolated({ [BRIDGE_TAG]: true, type: "main-hello" });
+      break;
+    case "settings":
+      settings = msg.settings;
+      break;
+    case "port":
+      if (e.ports[0]) attachRecognizer(e.ports[0]);
+      break;
+    case "simulate":
+      void onGesture(msg.gesture);
+      break;
+  }
+});
+toIsolated({ [BRIDGE_TAG]: true, type: "main-hello" });
+
+function attachRecognizer(p: MessagePort): void {
+  port = p;
+  port.onmessage = (e: MessageEvent<FromRecognizer>) => {
+    const msg = e.data;
+    if (msg.type === "ready") {
+      recognizerReady = true;
+      log("recognizer ready");
+    } else if (msg.type === "error") {
+      console.error("[meet-gestures] recognizer failed to load:", msg.message);
+    } else if (msg.type === "frame-done") {
+      inFlightSince = null;
+      if (msg.gesture) void onGesture(msg.gesture);
+    }
+  };
+}
+
+// ---- Gesture actions ----
+
+function gestureEnabled(g: GestureId): boolean {
+  return settings.enabled && settings.gestures[GESTURE_SETTING[g]];
+}
+
+function anyGestureEnabled(): boolean {
+  return settings.enabled && Object.values(settings.gestures).some(Boolean);
+}
+
+async function onGesture(g: GestureId): Promise<void> {
+  if (!gestureEnabled(g)) return;
+  log("gesture", g);
+  switch (g) {
+    case "thumbsUp":
+      if ((await sendReaction("👍", /thumbs? up/)) === "unavailable") effects.add(new EmojiBurst("👍"));
+      break;
+    case "facepalm":
+      // Meet's reaction set may not include a facepalm; draw one into the video instead.
+      if ((await sendReaction("🤦", /face ?palm/)) === "unavailable") effects.add(new EmojiBurst("🤦"));
+      break;
+    case "raiseHand": {
+      const r = await raiseHand();
+      if (r === "unavailable") log("raise hand button not found");
+      break;
+    }
+    case "peace":
+      effects.add(new Balloons());
+      break;
+    case "doublePeace":
+      effects.add(new Confetti());
+      break;
+  }
+}
+
+// ---- Frame sampling ----
+
+const sampleCanvas = new OffscreenCanvas(SAMPLE_WIDTH, 240);
+const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true })!;
+
+function maybeSample(frame: VideoFrame): void {
+  const now = performance.now();
+  if (!port || !recognizerReady || !anyGestureEnabled()) return;
+  if (inFlightSince !== null && now - inFlightSince < IN_FLIGHT_TIMEOUT_MS) return;
+  if (now - lastSample < SAMPLE_INTERVAL_MS) return;
+  lastSample = now;
+
+  const width = SAMPLE_WIDTH;
+  const height = Math.round((SAMPLE_WIDTH * frame.displayHeight) / frame.displayWidth);
+  if (sampleCanvas.height !== height) sampleCanvas.height = height;
+  sampleCtx.drawImage(frame, 0, 0, width, height);
+  const { data } = sampleCtx.getImageData(0, 0, width, height);
+  const msg: ToRecognizer = { type: "frame", width, height, buffer: data.buffer as ArrayBuffer };
+  inFlightSince = now;
+  port.postMessage(msg, [msg.buffer]);
+}
+
+// ---- Track wrapping ----
+
+function wrapVideoTrack(source: MediaStreamTrack): MediaStreamTrack {
+  const processor = new MediaStreamTrackProcessor({ track: source });
+  const generator = new MediaStreamTrackGenerator({ kind: "video" });
+  let canvas: OffscreenCanvas | null = null;
+  let ctx: OffscreenCanvasRenderingContext2D | null = null;
+
+  const transform = new TransformStream<VideoFrame, VideoFrame>({
+    transform(frame, controller) {
+      try {
+        maybeSample(frame);
+      } catch (err) {
+        console.warn("[meet-gestures] sampling failed", err);
+      }
+      if (!effects.active) {
+        controller.enqueue(frame);
+        return;
+      }
+      const w = frame.displayWidth;
+      const h = frame.displayHeight;
+      if (!canvas || canvas.width !== w || canvas.height !== h) {
+        canvas = new OffscreenCanvas(w, h);
+        ctx = canvas.getContext("2d")!;
+      }
+      ctx!.drawImage(frame, 0, 0, w, h);
+      effects.draw(ctx!, w, h);
+      const out = new VideoFrame(canvas, { timestamp: frame.timestamp, duration: frame.duration ?? undefined });
+      frame.close();
+      controller.enqueue(out);
+    },
+  });
+  processor.readable
+    .pipeThrough(transform)
+    .pipeTo(generator.writable)
+    .catch((err) => log("pipeline ended", err));
+
+  // Meet treats this as its camera track, so answer questions about the camera
+  // with the real camera's answers, and release the camera when Meet is done.
+  const track = generator as MediaStreamTrack;
+  const stopGenerator = track.stop.bind(track);
+  Object.defineProperty(track, "label", { get: () => source.label });
+  track.getSettings = () => source.getSettings();
+  track.getCapabilities = () => source.getCapabilities();
+  track.getConstraints = () => source.getConstraints();
+  track.applyConstraints = (c) => source.applyConstraints(c);
+  track.stop = () => {
+    stopGenerator();
+    source.stop();
+  };
+  return track;
+}
+
+const mediaDevices = navigator.mediaDevices;
+if (mediaDevices && "MediaStreamTrackProcessor" in window && "MediaStreamTrackGenerator" in window) {
+  const getUserMedia = mediaDevices.getUserMedia.bind(mediaDevices);
+  mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+    const stream = await getUserMedia(constraints);
+    if (!constraints?.video) return stream;
+    try {
+      return new MediaStream(stream.getTracks().map((t) => (t.kind === "video" ? wrapVideoTrack(t) : t)));
+    } catch (err) {
+      console.warn("[meet-gestures] could not wrap camera; continuing without gestures", err);
+      return stream;
+    }
+  };
+  log("camera hook installed");
+} else {
+  console.warn("[meet-gestures] this browser lacks insertable streams; gestures disabled");
+}

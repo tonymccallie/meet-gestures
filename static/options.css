@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --fg: #1f1f1f;
+  --muted: #5f6368;
+  --line: #e3e3e3;
+  --accent: #1a73e8;
+  --off: #c4c7c5;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #202124; --fg: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --accent: #8ab4f8; --off: #5f6368; }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); min-width: 340px; }
+main { max-width: 480px; margin: 0 auto; padding: 16px; }
+
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { font-size: 18px; margin: 0; }
+.hint, .privacy { color: var(--muted); margin: 8px 0 12px; }
+.privacy { font-size: 12px; margin-top: 16px; }
+
+fieldset { border: 0; margin: 0; padding: 0; }
+legend { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 0; margin-bottom: 4px; }
+fieldset:disabled { opacity: .5; }
+
+.switch { display: flex; align-items: center; gap: 12px; cursor: pointer; position: relative; }
+.switch.master { gap: 8px; font-weight: 500; }
+.row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.glyph { font-size: 22px; width: 28px; text-align: center; }
+.text { flex: 1; display: flex; flex-direction: column; }
+.text small { color: var(--muted); }
+
+/* Visually hidden but focusable; the .track after it is the visible switch. */
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.track { width: 34px; height: 20px; border-radius: 10px; background: var(--off); position: relative; flex: none; transition: background .15s; }
+.track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(14px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+fieldset:disabled .switch { cursor: default; }

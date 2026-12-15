@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.zip
+# Fetched by `npm run assets`
+static/wasm/
+static/models/
