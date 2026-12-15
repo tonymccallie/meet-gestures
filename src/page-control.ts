@@ -5,7 +5,6 @@ import type { GestureId } from "./types.ts";
 
 export interface ControlHooks {
   onToggle(enabled: boolean): void;
-  onOpenSettings(): void;
 }
 
 const POSITION_KEY = "controlPosition";
@@ -58,6 +57,19 @@ svg { width: 18px; height: 18px; }
 .gear { padding: 0 6px; color: #9aa0a6; }
 .label { min-width: 22px; }
 .flash .label { color: #fff; }
+.panel {
+  position: fixed; z-index: 2147483647; width: 480px; display: flex; flex-direction: column;
+  border-radius: 12px; overflow: hidden; background: #202124;
+  box-shadow: 0 8px 28px rgba(0,0,0,.5);
+}
+.panel[hidden] { display: none; }
+.panel header {
+  display: flex; align-items: center; justify-content: flex-end; height: 32px; padding: 0 4px;
+  background: #2d2e31; cursor: grab;
+}
+.panel header button { height: 24px; width: 24px; padding: 0; justify-content: center; color: #e8eaed; font: 18px/1 system-ui, sans-serif; }
+.panel iframe { border: 0; width: 100%; flex: 1; background: #fff; color-scheme: normal; }
+@media (prefers-color-scheme: dark) { .panel iframe { background: #202124; } }
 `;
 
 export class PageControl {
@@ -68,6 +80,8 @@ export class PageControl {
   private enabled = true;
   private flashTimer = 0;
   private dragged = false;
+  private panel: HTMLElement;
+  private frame: HTMLIFrameElement | null = null;
   private readonly hooks: ControlHooks;
 
   constructor(hooks: ControlHooks) {
@@ -79,7 +93,10 @@ export class PageControl {
     this.toggle = h("button", { class: "toggle", type: "button" }, h("span", { class: "icon" }, icon(HAND_PATH)), this.label) as HTMLButtonElement;
     const gear = h("button", { class: "gear", type: "button", title: "Gesture settings", "aria-label": "Gesture settings" }, icon(GEAR_PATH));
     this.pill = h("div", { class: "pill", role: "group", "aria-label": "Meet Gestures" }, this.toggle, gear);
-    root.append(style, this.pill);
+    const close = h("button", { type: "button", title: "Close", "aria-label": "Close settings" }, "×");
+    this.panel = h("div", { class: "panel", role: "dialog", "aria-label": "Meet Gestures settings", hidden: "" }, h("header", {}, close));
+    root.append(style, this.pill, this.panel);
+    close.addEventListener("click", () => this.closePanel());
 
     this.toggle.addEventListener("click", () => {
       if (this.dragged) return;
@@ -87,7 +104,7 @@ export class PageControl {
       this.hooks.onToggle(this.enabled);
     });
     gear.addEventListener("click", () => {
-      if (!this.dragged) this.hooks.onOpenSettings();
+      if (!this.dragged) this.togglePanel();
     });
     this.enableDragging();
     this.setEnabled(true);
@@ -102,7 +119,20 @@ export class PageControl {
     };
     sync();
     setInterval(sync, 1000);
-    window.addEventListener("resize", () => this.clampIntoView());
+    window.addEventListener("resize", () => {
+      this.clampIntoView();
+      if (!this.panel.hidden) this.positionPanel();
+    });
+    // Close on Escape (the settings page forwards it from inside its frame) or a click elsewhere.
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !this.panel.hidden) this.closePanel();
+    });
+    window.addEventListener("message", (e) => {
+      if (this.frame && e.source === this.frame.contentWindow && e.data?.type === "meet-gestures-close") this.closePanel();
+    });
+    window.addEventListener("pointerdown", (e) => {
+      if (!this.panel.hidden && !e.composedPath().includes(this.host)) this.closePanel();
+    });
   }
 
   setEnabled(enabled: boolean): void {
@@ -126,6 +156,42 @@ export class PageControl {
       this.setEnabled(this.enabled);
       this.clampIntoView();
     }, 1600);
+  }
+
+  private togglePanel(): void {
+    if (this.panel.hidden) this.openPanel();
+    else this.closePanel();
+  }
+
+  private openPanel(): void {
+    // Load the settings page on first open, and keep it for later opens.
+    if (!this.frame) {
+      this.frame = document.createElement("iframe");
+      this.frame.src = chrome.runtime.getURL("options.html?embedded");
+      this.frame.title = "Meet Gestures settings";
+      this.panel.append(this.frame);
+    }
+    this.panel.hidden = false;
+    this.positionPanel();
+  }
+
+  private closePanel(): void {
+    this.panel.hidden = true;
+    this.toggle.focus();
+  }
+
+  /** Next to the pill: above it if there's room, otherwise below; kept on screen. */
+  private positionPanel(): void {
+    const pill = this.pill.getBoundingClientRect();
+    const height = Math.min(640, window.innerHeight - 24);
+    this.panel.style.height = `${height}px`;
+    const width = Math.min(480, window.innerWidth - 24);
+    this.panel.style.width = `${width}px`;
+    const above = pill.top - 8 - height;
+    const top = above >= 12 ? above : Math.min(pill.bottom + 8, window.innerHeight - height - 12);
+    const left = Math.min(Math.max(12, pill.left), window.innerWidth - width - 12);
+    this.panel.style.top = `${Math.max(12, top)}px`;
+    this.panel.style.left = `${left}px`;
   }
 
   private enableDragging(): void {

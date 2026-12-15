@@ -15,6 +15,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); width: 460px; }
+html.embedded body { width: auto; }
 /* As a full options page rather than the popup. */
 @media (min-width: 600px) { body { width: auto; } main { max-width: 560px; } }
 main { margin: 0 auto; padding: 14px 16px; }

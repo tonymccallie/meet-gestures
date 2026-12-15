@@ -11,6 +11,14 @@ const resetButton = document.getElementById("reset") as HTMLButtonElement;
 
 let settings: Settings = defaultSettings();
 
+// Inside the in-meeting panel: fill the panel, and let Escape close it.
+if (new URLSearchParams(location.search).has("embedded")) {
+  document.documentElement.classList.add("embedded");
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") window.parent.postMessage({ type: "meet-gestures-close" }, "*");
+  });
+}
+
 // ---- Rows ----
 
 interface Row {

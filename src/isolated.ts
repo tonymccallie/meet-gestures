@@ -69,7 +69,6 @@ const control = new PageControl({
     settings.enabled = enabled;
     await saveSettings(settings); // onChanged below relays it to the page
   },
-  onOpenSettings: () => void chrome.runtime.sendMessage({ type: "open-settings" }),
 });
 
 async function refreshSettings(): Promise<void> {
