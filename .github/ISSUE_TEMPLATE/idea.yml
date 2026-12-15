@@ -1,0 +1,17 @@
+name: Gesture or effect idea
+description: Suggest a new gesture, effect, or a change to an existing one
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What gesture, and what should it do? For an effect, describe what it looks like.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When would you use it?
+    validations:
+      required: true

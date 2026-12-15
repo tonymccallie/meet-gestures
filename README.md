@@ -79,3 +79,9 @@ Logs are under `[meet-gestures]` at the Verbose level.
 - [ ] `npm run package` builds `meet-gestures.zip`
 
 Models: MediaPipe Gesture Recognizer and BlazeFace short-range, Apache 2.0.
+
+## Contributing and license
+
+Issues are welcome; pull requests are not accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+MIT licensed; see [LICENSE](LICENSE). Bundles [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Not affiliated with or endorsed by Google.

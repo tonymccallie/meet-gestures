@@ -1,0 +1,25 @@
+name: Bug or misfire
+description: A gesture that doesn't fire, fires by accident, or something that breaks
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Extension version and Chrome version
+      placeholder: "0.1.0, Chrome 143"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Debug log
+      description: For gesture problems, run `npm run build:debug`, reproduce it, and paste the `[meet-gestures]` console lines from the Meet tab.
+      render: text
+    validations:
+      required: true
