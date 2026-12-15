@@ -17,6 +17,19 @@
       </label>
     </header>
 
+    <div class="presets">
+      <label for="preset" id="preset-label">Preset</label>
+      <select id="preset"></select>
+      <input id="preset-name" type="text" maxlength="30" aria-label="Preset name" hidden />
+      <button type="button" id="preset-new" class="small">New</button>
+      <button type="button" id="preset-rename" class="small">Rename</button>
+      <button type="button" id="preset-delete" class="small">Delete</button>
+    </div>
+    <p class="preset-meta">
+      <label><input type="checkbox" id="preset-default" /> Default for every meeting</label>
+      <span id="preset-note"></span>
+    </p>
+
     <div class="preview">
       <canvas id="preview" width="640" height="360" aria-label="Effect preview"></canvas>
       <p id="preview-label" class="preview-label">Press ▶ on a gesture to preview its effect</p>
@@ -30,7 +43,7 @@
     </fieldset>
 
     <footer>
-      <button type="button" id="reset" class="link">Reset to defaults</button>
+      <button type="button" id="reset" class="link">Reset this preset</button>
       <p class="privacy">Video is analyzed on this device and never leaves it.</p>
     </footer>
   </main>

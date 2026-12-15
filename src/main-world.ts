@@ -2,7 +2,7 @@
 // Meet's scripts, so it can wrap getUserMedia. Each camera track Meet asks for is
 // replaced by a generated track: frames pass through untouched unless an effect is
 // running, and a downscaled copy goes to the recognizer about 10 times a second.
-import { defaultSettings } from "./catalog.ts";
+import { casualBindings } from "./catalog.ts";
 import { createEffect, EffectsLayer, isEffect } from "./effects/index.ts";
 import { sendReaction, setMicrophone } from "./meet-actions.ts";
 import {
@@ -10,7 +10,7 @@ import {
   type BridgeMessage,
   type FromRecognizer,
   type GestureId,
-  type Settings,
+  type ActiveSettings,
   type ToRecognizer,
 } from "./types.ts";
 
@@ -21,7 +21,7 @@ const IN_FLIGHT_TIMEOUT_MS = 2000;
 
 const log = (...args: unknown[]) => console.debug("[meet-gestures]", ...args);
 
-let settings: Settings = defaultSettings();
+let settings: ActiveSettings = { enabled: true, gestures: casualBindings() };
 let port: MessagePort | null = null;
 let recognizerReady = false;
 let inFlightSince: number | null = null;

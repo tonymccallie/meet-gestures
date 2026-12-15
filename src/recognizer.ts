@@ -74,8 +74,10 @@ function recognize(msg: ToRecognizer): FromRecognizer {
   let face: Box | null = null;
   const detection = faces.detectForVideo(image, now).detections[0];
   const box = detection?.boundingBox;
-  // BlazeFace keypoints start with the right eye, then the left eye.
-  const eyes = (detection?.keypoints ?? []).slice(0, 2).map(({ x, y }) => ({ x, y }));
+  // BlazeFace keypoints: right eye, left eye, nose tip, mouth center, right ear, left ear.
+  const kp = (detection?.keypoints ?? []).map(({ x, y }) => ({ x, y }));
+  const eyes = kp.slice(0, 2);
+  const features = { nose: kp[2], mouth: kp[3] };
   if (box) {
     face = {
       minX: box.originX / msg.width,
@@ -85,11 +87,11 @@ function recognize(msg: ToRecognizer): FromRecognizer {
     };
   }
 
-  const result = engine.process({ hands, face, eyes, time: now });
+  const result = engine.process({ hands, face, eyes, features, time: now });
   return {
     type: "frame-done",
     gesture: result.gesture,
-    ...(__MG_DEBUG__ && { debug: describeHands(g.gestures, hands, result.face, classifyFrame(hands, result.face)) }),
+    ...(__MG_DEBUG__ && { debug: describeHands(g.gestures, hands, result.face, classifyFrame(hands, result.face, result.features)) }),
     // Positions for effects that follow you.
     scene: {
       face: result.face,

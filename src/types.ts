@@ -51,9 +51,30 @@ export interface GestureBinding {
   emoji: string;
 }
 
+export type Bindings = Record<GestureId, GestureBinding>;
+
+/** A named set of gesture bindings, e.g. "Work" or "Casual". */
+export interface Preset {
+  id: string;
+  name: string;
+  gestures: Bindings;
+}
+
+/** Everything the user has configured (synced across their browsers). */
 export interface Settings {
   enabled: boolean;
-  gestures: Record<GestureId, GestureBinding>;
+  presets: Preset[];
+  /** Used by any meeting without a preset of its own. */
+  defaultPreset: string;
+}
+
+/** Meeting code (e.g. "abc-defg-hij") → preset id. Kept per device. */
+export type MeetingPresets = Record<string, string>;
+
+/** What the page needs right now: on/off and the active preset's bindings. */
+export interface ActiveSettings {
+  enabled: boolean;
+  gestures: Bindings;
 }
 
 /** Normalized (0..1) axis-aligned box. */
@@ -78,12 +99,19 @@ export interface HandObservation {
   landmarks: Point[];
 }
 
+export interface FaceFeatures {
+  nose?: Point;
+  mouth?: Point;
+}
+
 export interface FrameObservation {
   hands: HandObservation[];
   /** Face box seen in this frame, if any. */
   face: Box | null;
   /** The face detector's eye keypoints for this frame, if it saw a face. */
   eyes?: Point[];
+  /** Nose tip and mouth center keypoints, if it saw a face. */
+  features?: FaceFeatures;
   /** Milliseconds, monotonic. */
   time: number;
 }
@@ -117,7 +145,7 @@ export type BridgeMessage =
   | { [BRIDGE_TAG]: true; type: "isolated-hello" }
   | { [BRIDGE_TAG]: true; type: "main-hello" }
   | { [BRIDGE_TAG]: true; type: "port" }
-  | { [BRIDGE_TAG]: true; type: "settings"; settings: Settings }
+  | { [BRIDGE_TAG]: true; type: "settings"; settings: ActiveSettings }
   /** A gesture just fired; the in-meeting control shows it. */
   | { [BRIDGE_TAG]: true; type: "fired"; gesture: GestureId }
   /** Fires a gesture as if it had been seen; for trying effects from the console. */

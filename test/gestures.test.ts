@@ -45,6 +45,21 @@ test("open hand over the face is a facepalm", () => {
   assert.equal(classifyFrame([hand("None", OVER_FACE)], FACE), "facepalm");
 });
 
+test("index finger to the nose is not a shush", () => {
+  const nose = { x: 0.5, y: 0.36 }, mouth = { x: 0.5, y: 0.42 };
+  // Fingertip on the nose tip, finger upright.
+  const atNose: Box = { minX: 0.45, minY: 0.36, maxX: 0.55, maxY: 0.58 };
+  assert.notEqual(classifyFrame([hand("Pointing_Up", atNose, "index")], FACE, { nose, mouth }), "shush");
+  // And with no keypoints, the box alone still rules it out (middle of the face).
+  assert.notEqual(classifyFrame([hand("Pointing_Up", atNose, "index")], FACE), "shush");
+  // Finger angled in from the side, tip at the mouth: a scratch, not a shush.
+  const angled = withPoint(hand("Pointing_Up", AT_CHIN, "index"), 8, { x: 0.43, y: 0.42 });
+  const tilted = withPoint(angled, 5, { x: 0.56, y: 0.52 });
+  assert.notEqual(classifyFrame([tilted], FACE, { nose, mouth }), "shush");
+  // Upright at the mouth is still a shush.
+  assert.equal(classifyFrame([hand("Pointing_Up", AT_CHIN, "index")], FACE, { nose, mouth }), "shush");
+});
+
 test("index finger at the lips is a shush, even when MediaPipe can't name it", () => {
   assert.equal(classifyFrame([hand("Pointing_Up", AT_CHIN, "index")], FACE), "shush");
   assert.equal(classifyFrame([hand("None", AT_CHIN, "index")], FACE), "shush");

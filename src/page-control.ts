@@ -1,15 +1,21 @@
 // The on/off pill shown inside a meeting. Lives in a closed shadow root on <html>,
 // so Meet's styles can't reach it and Meet's re-renders of <body> don't remove it.
-import { GESTURES } from "./catalog.ts";
+import { GESTURES, meetingCode } from "./catalog.ts";
 import type { GestureId } from "./types.ts";
 
 export interface ControlHooks {
   onToggle(enabled: boolean): void;
+  onPickPreset(id: string): void;
+}
+
+export interface PresetChoice {
+  presets: { id: string; name: string }[];
+  activeId: string;
+  defaultId: string;
 }
 
 const POSITION_KEY = "controlPosition";
 /** Meeting URLs look like /abc-defg-hij. */
-const IN_MEETING = /^\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}(\/|$)/;
 
 const HAND_PATH = "M21 7.5a1.5 1.5 0 0 0-3 0V12h-.5V4.5a1.5 1.5 0 0 0-3 0V12H14V3a1.5 1.5 0 0 0-3 0v9h-.5V5.5a1.5 1.5 0 0 0-3 0v9.3l-2.4-2.2a1.6 1.6 0 0 0-2.2 2.3l4.5 5A6 6 0 0 0 11.8 22H15a6 6 0 0 0 6-6z";
 const GEAR_PATH = "M18.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L14 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L5.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L10 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z";
@@ -57,6 +63,19 @@ svg { width: 18px; height: 18px; }
 .gear { padding: 0 6px; color: #9aa0a6; }
 .label { min-width: 22px; }
 .flash .label { color: #fff; }
+.preset { padding: 0 8px; gap: 4px; color: #e8eaed; border-left: 1px solid rgba(255,255,255,.12); border-radius: 0 14px 14px 0; }
+.preset .caret { font-size: 10px; color: #9aa0a6; }
+.pill.off .preset { color: #9aa0a6; }
+.menu {
+  position: fixed; z-index: 2147483647; min-width: 180px; padding: 6px 0; border-radius: 8px;
+  background: #2d2e31; color: #e8eaed; box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  font: 400 13px/1 "Google Sans", Roboto, system-ui, sans-serif;
+}
+.menu[hidden] { display: none; }
+.menu .title { padding: 6px 14px 8px; color: #9aa0a6; font-size: 12px; }
+.menu button { display: flex; width: 100%; box-sizing: border-box; height: 32px; padding: 0 14px; border-radius: 0; gap: 10px; }
+.menu .check { width: 14px; color: #8ab4f8; }
+.menu .note { margin-left: auto; color: #9aa0a6; font-size: 12px; }
 .panel {
   position: fixed; z-index: 2147483647; width: 480px; display: flex; flex-direction: column;
   border-radius: 12px; overflow: hidden; background: #202124;
@@ -81,6 +100,11 @@ export class PageControl {
   private flashTimer = 0;
   private dragged = false;
   private panel: HTMLElement;
+  private presetButton: HTMLButtonElement;
+  private presetName: HTMLElement;
+  private menu: HTMLElement;
+  private choice: PresetChoice | null = null;
+  private frameMeeting: string | null = null;
   private frame: HTMLIFrameElement | null = null;
   private readonly hooks: ControlHooks;
 
@@ -92,10 +116,27 @@ export class PageControl {
     this.label = h("span", { class: "label" }, "On");
     this.toggle = h("button", { class: "toggle", type: "button" }, h("span", { class: "icon" }, icon(HAND_PATH)), this.label) as HTMLButtonElement;
     const gear = h("button", { class: "gear", type: "button", title: "Gesture settings", "aria-label": "Gesture settings" }, icon(GEAR_PATH));
-    this.pill = h("div", { class: "pill", role: "group", "aria-label": "Meet Gestures" }, this.toggle, gear);
+    this.presetName = h("span", { class: "name" }, "");
+    this.presetButton = h(
+      "button",
+      { class: "preset", type: "button", title: "Preset for this meeting", "aria-haspopup": "menu" },
+      this.presetName,
+      h("span", { class: "caret", "aria-hidden": "true" }, "▾"),
+    ) as HTMLButtonElement;
+    this.pill = h("div", { class: "pill", role: "group", "aria-label": "Meet Gestures" }, this.toggle, this.presetButton, gear);
+    this.menu = h("div", { class: "menu", role: "menu", hidden: "" });
     const close = h("button", { type: "button", title: "Close", "aria-label": "Close settings" }, "×");
     this.panel = h("div", { class: "panel", role: "dialog", "aria-label": "Meet Gestures settings", hidden: "" }, h("header", {}, close));
-    root.append(style, this.pill, this.panel);
+    root.append(style, this.pill, this.menu, this.panel);
+    root.addEventListener("pointerdown", (e) => {
+      const path = e.composedPath();
+      if (!this.menu.hidden && !path.includes(this.menu) && !path.includes(this.presetButton)) this.menu.hidden = true;
+    });
+    this.presetButton.addEventListener("click", () => {
+      if (this.dragged) return;
+      if (this.menu.hidden) this.openMenu();
+      else this.menu.hidden = true;
+    });
     close.addEventListener("click", () => this.closePanel());
 
     this.toggle.addEventListener("click", () => {
@@ -113,7 +154,7 @@ export class PageControl {
     // Show only inside a meeting; Meet navigates without reloading, so keep checking.
     // Re-attach if anything removes us.
     const sync = () => {
-      const show = IN_MEETING.test(location.pathname);
+      const show = meetingCode(location.pathname) !== null;
       if (show && !this.host.isConnected) document.documentElement.appendChild(this.host);
       if (!show && this.host.isConnected) this.host.remove();
     };
@@ -125,14 +166,55 @@ export class PageControl {
     });
     // Close on Escape (the settings page forwards it from inside its frame) or a click elsewhere.
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !this.panel.hidden) this.closePanel();
+      if (e.key === "Escape" && !this.menu.hidden) this.menu.hidden = true;
+      else if (e.key === "Escape" && !this.panel.hidden) this.closePanel();
     });
     window.addEventListener("message", (e) => {
       if (this.frame && e.source === this.frame.contentWindow && e.data?.type === "meet-gestures-close") this.closePanel();
     });
     window.addEventListener("pointerdown", (e) => {
-      if (!this.panel.hidden && !e.composedPath().includes(this.host)) this.closePanel();
+      const inside = e.composedPath().includes(this.host);
+      if (!this.panel.hidden && !inside) this.closePanel();
+      // A closed shadow root hides our own elements from this path, so only the host shows up.
+      if (!this.menu.hidden && !inside) this.menu.hidden = true;
     });
+  }
+
+  setPresets(choice: PresetChoice): void {
+    this.choice = choice;
+    const active = choice.presets.find((p) => p.id === choice.activeId);
+    this.presetName.textContent = active?.name ?? "";
+    this.presetButton.setAttribute("aria-label", `Preset: ${active?.name ?? ""}`);
+    if (!this.menu.hidden) this.openMenu();
+  }
+
+  private openMenu(): void {
+    if (!this.choice) return;
+    const { presets, activeId, defaultId } = this.choice;
+    this.menu.replaceChildren(
+      h("div", { class: "title" }, "Preset for this meeting"),
+      ...presets.map((p) => {
+        const item = h(
+          "button",
+          { type: "button", role: "menuitemradio", "aria-checked": String(p.id === activeId) },
+          h("span", { class: "check", "aria-hidden": "true" }, p.id === activeId ? "✓" : ""),
+          p.name,
+          ...(p.id === defaultId ? [h("span", { class: "note" }, "default")] : []),
+        );
+        item.addEventListener("click", () => {
+          this.menu.hidden = true;
+          this.hooks.onPickPreset(p.id);
+        });
+        return item;
+      }),
+    );
+    this.menu.hidden = false;
+    const r = this.pill.getBoundingClientRect();
+    const m = this.menu.getBoundingClientRect();
+    const top = r.top - 6 - m.height >= 8 ? r.top - 6 - m.height : r.bottom + 6;
+    this.menu.style.top = `${top}px`;
+    this.menu.style.left = `${Math.min(Math.max(8, r.left), window.innerWidth - m.width - 8)}px`;
+    (this.menu.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus();
   }
 
   setEnabled(enabled: boolean): void {
@@ -164,10 +246,16 @@ export class PageControl {
   }
 
   private openPanel(): void {
-    // Load the settings page on first open, and keep it for later opens.
+    // Load the settings page on first open, and keep it for later opens in the same meeting.
+    const meeting = meetingCode(location.pathname);
+    if (this.frame && this.frameMeeting !== meeting) {
+      this.frame.remove();
+      this.frame = null;
+    }
     if (!this.frame) {
+      this.frameMeeting = meeting;
       this.frame = document.createElement("iframe");
-      this.frame.src = chrome.runtime.getURL("options.html?embedded");
+      this.frame.src = chrome.runtime.getURL(`options.html?embedded${meeting ? `&meeting=${meeting}` : ""}`);
       this.frame.title = "Meet Gestures settings";
       this.panel.append(this.frame);
     }

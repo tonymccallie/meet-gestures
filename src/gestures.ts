@@ -1,6 +1,6 @@
 // Turns per-frame MediaPipe observations into discrete gesture events.
 // Pure logic, no browser APIs, so it can be unit tested in Node.
-import type { Box, FrameObservation, GestureId, HandObservation, Point } from "./types.ts";
+import type { FaceFeatures, Box, FrameObservation, GestureId, HandObservation, Point } from "./types.ts";
 
 // MediaPipe hand landmark indices.
 const WRIST = 0;
@@ -57,16 +57,23 @@ function dist(a: Point, b: Point): number {
 export class FaceMemory {
   private box: Box | null = null;
   private eyes: Point[] = [];
+  private features: FaceFeatures = {};
   private seenAt = -Infinity;
 
-  update(face: Box | null, time: number, eyes: Point[] = []): { box: Box | null; eyes: Point[] } {
+  update(
+    face: Box | null,
+    time: number,
+    eyes: Point[] = [],
+    features: FaceFeatures = {},
+  ): { box: Box | null; eyes: Point[]; features: FaceFeatures } {
     if (face) {
       this.box = face;
       this.eyes = eyes;
+      this.features = features;
       this.seenAt = time;
     }
     const fresh = time - this.seenAt <= FACE_MEMORY_MS;
-    return { box: fresh ? this.box : null, eyes: fresh ? this.eyes : [] };
+    return { box: fresh ? this.box : null, eyes: fresh ? this.eyes : [], features: fresh ? this.features : {} };
   }
 }
 
@@ -142,17 +149,25 @@ export function middleFingerBoxes(observed: HandObservation[]): Box[] {
 }
 
 /** Index finger up with its tip over the mouth: lower half of the face box, roughly centered. */
-function isShush(h: Hand, face: Box | null): boolean {
+function isShush(h: Hand, face: Box | null, features: FaceFeatures): boolean {
   if (!face) return false;
-  const tip = h.lm[INDEX_TIP];
-  if (!tip || !(is(h, "Pointing_Up") || onlyIndexExtended(h))) return false;
+  const tip = h.lm[INDEX_TIP], mcp = h.lm[INDEX_MCP];
+  if (!tip || !mcp || !(is(h, "Pointing_Up") || onlyIndexExtended(h))) return false;
+  // The finger stands upright against the lips. Scratching your nose or rubbing
+  // your chin usually comes in at an angle.
+  const dx = Math.abs(tip.x - mcp.x), dy = mcp.y - tip.y;
+  if (dy <= 0 || dx > dy * 0.6) return false;
   const fw = face.maxX - face.minX, fh = face.maxY - face.minY;
-  return (
+  const inFace =
     tip.x > face.minX + fw * 0.2 &&
     tip.x < face.maxX - fw * 0.2 &&
-    tip.y > face.minY + fh * 0.55 &&
-    tip.y < face.maxY + fh * 0.15
-  );
+    tip.y < face.maxY + fh * 0.15;
+  if (!inFace) return false;
+  // At the mouth, not the nose: below the nose and nearer the mouth, when the
+  // face detector gave us those points; otherwise the lower third of the face.
+  const { nose, mouth } = features;
+  if (nose && mouth) return tip.y > nose.y && dist(tip, mouth) < dist(tip, nose);
+  return tip.y > face.minY + fh * 0.62;
 }
 
 /**
@@ -228,7 +243,7 @@ function isHeart(a: Hand, b: Hand): boolean {
  * Classifies a single frame. Returns the strongest gesture present, or null.
  * `face` should be the remembered face box (see FaceMemory), not just this frame's.
  */
-export function classifyFrame(observed: HandObservation[], face: Box | null): GestureId | null {
+export function classifyFrame(observed: HandObservation[], face: Box | null, features: FaceFeatures = {}): GestureId | null {
   const hands = observed.map((h) => describe(h, face));
 
   // Censoring should win over anything else in the frame.
@@ -236,7 +251,7 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
   if (flips >= 2) return "doubleMiddleFinger";
   if (flips === 1) return "middleFinger";
   // Gestures made at the face come first: they'd otherwise read as other gestures.
-  if (hands.some((h) => isShush(h, face))) return "shush";
+  if (hands.some((h) => isShush(h, face, features))) return "shush";
   if (hands.length >= 2 && isHeart(hands[0]!, hands[1]!)) return "heart";
   if (hands.length >= 2 && isCrying(hands[0]!, hands[1]!, face)) return "cry";
   if (hands.some((h) => h.coversFace && (h.raw.gesture === "Open_Palm" || h.raw.gesture === "None"))) {
@@ -383,8 +398,8 @@ export class GestureEngine {
     this.stabilizer = new Stabilizer(opts);
   }
 
-  process(frame: FrameObservation): { gesture: GestureId | null; face: Box | null; eyes: Point[] } {
-    const { box: face, eyes } = this.faces.update(frame.face, frame.time, frame.eyes);
-    return { gesture: this.stabilizer.push(classifyFrame(frame.hands, face), frame.time), face, eyes };
+  process(frame: FrameObservation): { gesture: GestureId | null; face: Box | null; eyes: Point[]; features: FaceFeatures } {
+    const { box: face, eyes, features } = this.faces.update(frame.face, frame.time, frame.eyes, frame.features);
+    return { gesture: this.stabilizer.push(classifyFrame(frame.hands, face, features), frame.time), face, eyes, features };
   }
 }

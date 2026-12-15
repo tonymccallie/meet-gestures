@@ -2,12 +2,14 @@
 // It injects the recognizer iframe, wires a MessageChannel between it and the
 // main-world script, relays settings from chrome.storage, and shows the in-meeting control.
 import { PageControl } from "./page-control.ts";
-import { defaultSettings, loadSettings, saveSettings } from "./settings.ts";
-import { BRIDGE_TAG, type BridgeMessage, type Settings } from "./types.ts";
+import { casualBindings, meetingCode, presetFor } from "./catalog.ts";
+import { loadMeetingPresets, loadSettings, saveSettings, setMeetingPreset } from "./settings.ts";
+import { BRIDGE_TAG, type ActiveSettings, type BridgeMessage } from "./types.ts";
 
 let mainReady = false;
 let mainPort: MessagePort | null = null;
-let settings: Settings = defaultSettings();
+/** On/off plus the bindings of this meeting's preset. */
+let settings: ActiveSettings = { enabled: true, gestures: casualBindings() };
 
 function toMain(msg: BridgeMessage, transfer: Transferable[] = []): void {
   window.postMessage(msg, location.origin, transfer);
@@ -65,21 +67,39 @@ toMain({ [BRIDGE_TAG]: true, type: "isolated-hello" });
 
 const control = new PageControl({
   onToggle: async (enabled) => {
-    settings = await loadSettings();
-    settings.enabled = enabled;
-    await saveSettings(settings); // onChanged below relays it to the page
+    const all = await loadSettings();
+    all.enabled = enabled;
+    await saveSettings(all); // onChanged below relays it to the page
+  },
+  onPickPreset: async (id) => {
+    const meeting = meetingCode(location.pathname);
+    if (!meeting) return;
+    const all = await loadSettings();
+    // Picking the default goes back to following the default.
+    await setMeetingPreset(meeting, id === all.defaultPreset ? null : id);
   },
 });
 
 async function refreshSettings(): Promise<void> {
-  settings = await loadSettings();
-  control.setEnabled(settings.enabled);
+  const all = await loadSettings();
+  const active = presetFor(all, await loadMeetingPresets(), meetingCode(location.pathname));
+  settings = { enabled: all.enabled, gestures: active.gestures };
+  control.setEnabled(all.enabled);
+  control.setPresets({ presets: all.presets.map(({ id, name }) => ({ id, name })), activeId: active.id, defaultId: all.defaultPreset });
   flush();
 }
 void refreshSettings();
-chrome.storage.onChanged.addListener((_changes, area) => {
-  if (area === "sync") void refreshSettings();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync" || (area === "local" && "meetingPresets" in changes)) void refreshSettings();
 });
+// Meet moves from the lobby into a call (or between calls) without reloading.
+let lastPath = location.pathname;
+setInterval(() => {
+  if (location.pathname !== lastPath) {
+    lastPath = location.pathname;
+    void refreshSettings();
+  }
+}, 1000);
 
 if (document.body) injectRecognizer();
 else document.addEventListener("DOMContentLoaded", injectRecognizer, { once: true });

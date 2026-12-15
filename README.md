@@ -25,6 +25,8 @@ A Chrome extension that recognizes hand gestures in Google Meet.
 
 In a meeting, a small pill (bottom left; drag it anywhere) turns gestures on and off, opens settings with its ⚙, and briefly shows each gesture as it fires. Alt+Shift+G toggles gestures too.
 
+**Presets** are named sets of gesture actions. Two come built in: **Work** (Meet reactions, mute/unmute and the censor only) and **Casual** (everything). Pick a preset for a meeting from the pill; it is remembered for that meeting link, and other meetings use the default preset. Create, rename and delete presets in settings.
+
 Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 22 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
 
 Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, technical difficulties, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.

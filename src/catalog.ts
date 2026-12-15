@@ -1,6 +1,6 @@
 // The gestures and actions the extension knows about, with their default pairing.
 // The settings page is generated from these lists.
-import type { ActionId, GestureBinding, GestureId, Settings } from "./types.ts";
+import type { ActionId, Bindings, GestureBinding, GestureId, MeetingPresets, Preset, Settings } from "./types.ts";
 
 export interface GestureInfo {
   id: GestureId;
@@ -73,33 +73,110 @@ export const MEET_REACTIONS = ["💖", "👍", "🎉", "👏", "😂", "😮", "
 
 const ACTION_IDS = new Set<string>(ACTIONS.map((a) => a.id));
 
+/** Bindings for the Casual starter: every gesture's own default. */
+export function casualBindings(): Bindings {
+  return Object.fromEntries(GESTURES.map((g) => [g.id, { ...g.default }])) as Bindings;
+}
+
+/** Bindings for the Work starter: Meet reactions, mute/unmute and the censor; no big effects. */
+export function workBindings(): Bindings {
+  const b = casualBindings();
+  for (const id of Object.keys(b) as GestureId[]) b[id] = { ...b[id], action: "off" };
+  const set = (id: GestureId, action: ActionId, emoji?: string) => (b[id] = { action, emoji: emoji ?? b[id].emoji });
+  set("thumbsUp", "reaction", "👍");
+  set("doubleThumbsUp", "reaction", "🎉");
+  set("thumbsDown", "reaction", "👎");
+  set("heart", "reaction", "💖");
+  set("jazzHands", "reaction", "👏");
+  set("cry", "reaction", "😢");
+  set("middleFinger", "censor");
+  set("doubleMiddleFinger", "censor");
+  set("shush", "mute");
+  set("earCup", "unmute");
+  return b;
+}
+
 export function defaultSettings(): Settings {
   return {
     enabled: true,
-    gestures: Object.fromEntries(GESTURES.map((g) => [g.id, { ...g.default }])) as Settings["gestures"],
+    presets: [
+      { id: "work", name: "Work", gestures: workBindings() },
+      { id: "casual", name: "Casual", gestures: casualBindings() },
+    ],
+    defaultPreset: "casual",
   };
 }
 
-/**
- * Accepts anything read from storage, including the v0.1 shape where each
- * gesture was a boolean, and returns complete, valid settings.
- */
-export function normalizeSettings(stored: unknown): Settings {
-  const out = defaultSettings();
-  if (!stored || typeof stored !== "object") return out;
-  const s = stored as { enabled?: unknown; gestures?: Record<string, unknown> };
-  if (typeof s.enabled === "boolean") out.enabled = s.enabled;
+/** Completes and validates stored bindings; also reads the v0.1 shape where each gesture was a boolean. */
+export function normalizeBindings(stored: unknown): Bindings {
+  const out = casualBindings();
+  const s = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
   for (const g of GESTURES) {
-    const v = s.gestures?.[g.id];
+    const v = s[g.id];
     if (v === false) {
-      out.gestures[g.id] = { ...g.default, action: "off" };
+      out[g.id] = { ...g.default, action: "off" };
     } else if (v && typeof v === "object") {
       const b = v as Partial<GestureBinding>;
-      out.gestures[g.id] = {
+      out[g.id] = {
         action: typeof b.action === "string" && ACTION_IDS.has(b.action) ? b.action : g.default.action,
         emoji: typeof b.emoji === "string" && b.emoji.trim() ? b.emoji.trim() : g.default.emoji,
       };
     }
   }
   return out;
+}
+
+/**
+ * Builds complete, valid settings from raw storage. Presets are stored one per key
+ * ("preset:<id>", ordered by "presetOrder") to stay under sync's per-item size limit.
+ * Settings from before presets (a single "gestures" map) become the Casual preset,
+ * with the Work starter added beside it.
+ */
+export function normalizeSettings(raw: unknown): Settings {
+  const out = defaultSettings();
+  if (!raw || typeof raw !== "object") return out;
+  const s = raw as Record<string, unknown>;
+  if (typeof s.enabled === "boolean") out.enabled = s.enabled;
+
+  if (Array.isArray(s.presetOrder)) {
+    const presets: Preset[] = [];
+    for (const id of s.presetOrder) {
+      const p = s[`preset:${id}`] as { name?: unknown; gestures?: unknown } | undefined;
+      if (typeof id !== "string" || !p) continue;
+      const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : "Untitled";
+      presets.push({ id, name, gestures: normalizeBindings(p.gestures) });
+    }
+    if (presets.length) out.presets = presets;
+  } else if (s.gestures && typeof s.gestures === "object") {
+    out.presets = [
+      { id: "work", name: "Work", gestures: workBindings() },
+      { id: "casual", name: "Casual", gestures: normalizeBindings(s.gestures) },
+    ];
+  }
+  const ids = out.presets.map((p) => p.id);
+  out.defaultPreset = typeof s.defaultPreset === "string" && ids.includes(s.defaultPreset) ? s.defaultPreset : ids.includes("casual") ? "casual" : ids[0]!;
+  return out;
+}
+
+/** The storage items for `settings`, and the old keys to remove. */
+export function serializeSettings(settings: Settings, existingKeys: string[]): { set: Record<string, unknown>; remove: string[] } {
+  const set: Record<string, unknown> = {
+    enabled: settings.enabled,
+    defaultPreset: settings.defaultPreset,
+    presetOrder: settings.presets.map((p) => p.id),
+  };
+  for (const p of settings.presets) set[`preset:${p.id}`] = { name: p.name, gestures: p.gestures };
+  const remove = existingKeys.filter((k) => (k.startsWith("preset:") || k === "gestures") && !(k in set));
+  return { set, remove };
+}
+
+/** The preset a meeting uses: its own if it has one, otherwise the default. */
+export function presetFor(settings: Settings, meetings: MeetingPresets, meeting: string | null): Preset {
+  const id = (meeting && meetings[meeting]) || settings.defaultPreset;
+  return settings.presets.find((p) => p.id === id) ?? settings.presets.find((p) => p.id === settings.defaultPreset) ?? settings.presets[0]!;
+}
+
+/** "abc-defg-hij" when on a meeting page, else null. */
+export function meetingCode(pathname: string): string | null {
+  return pathname.match(/^\/([a-z]{3,}-[a-z]{3,}-[a-z]{3,})(\/|$)/)?.[1] ?? null;
 }
