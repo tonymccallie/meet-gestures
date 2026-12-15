@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyFrame, GestureEngine, Stabilizer } from "../src/gestures.ts";
+import { classifyFrame, GestureEngine, middleFingerBox, Stabilizer } from "../src/gestures.ts";
 import type { Box, GestureId, HandObservation, Point } from "../src/types.ts";
 
 type Pose = "open" | "index" | "fist";
@@ -84,6 +84,20 @@ test("fists under both eyes is crying, not a facepalm", () => {
   assert.notEqual(classifyFrame([left, sameSide], FACE), "cry");
   const low = hand("Closed_Fist", { minX: 0.51, minY: 0.48, maxX: 0.59, maxY: 0.6 }, "fist");
   assert.notEqual(classifyFrame([left, low], FACE), "cry");
+});
+
+test("middle finger: only the middle finger extended", () => {
+  // Start from a fist and extend just the middle finger (landmarks 9-12).
+  const f = hand("None", LOW, "fist");
+  const box = LOW, w = box.maxX - box.minX, hgt = box.maxY - box.minY;
+  const at = (fx: number, fy: number) => ({ x: box.minX + w * fx, y: box.maxY - hgt * fy });
+  let flip = withPoint(withPoint(f, 11, at(0.5, 0.84)), 12, at(0.5, 1));
+  assert.equal(classifyFrame([flip], FACE), "middleFinger");
+  assert.ok(middleFingerBox([flip]));
+  // Index up as well is not it (that's closer to a peace sign).
+  flip = withPoint(withPoint(flip, 7, at(0.35, 0.84)), 8, at(0.35, 1));
+  assert.notEqual(classifyFrame([flip], FACE), "middleFinger");
+  assert.equal(middleFingerBox([flip]), null);
 });
 
 test("heart hands: index tips touching above thumb tips touching", () => {
@@ -181,6 +195,13 @@ test("a second hand flickering in and out still fires the two-hand gesture, once
 test("one thumb held alone still fires thumbs up", () => {
   const s = new Stabilizer();
   assert.deepEqual(feed(s, "thumbsUp", 0, 1500), ["thumbsUp"]);
+});
+
+test("a middle finger fires within 3 frames, and again right after it's lowered", () => {
+  const s = new Stabilizer();
+  assert.deepEqual(feed(s, "middleFinger", 0, 200), ["middleFinger"]);
+  assert.deepEqual(feed(s, null, 300, 800), []);
+  assert.deepEqual(feed(s, "middleFinger", 900, 1100), ["middleFinger"]);
 });
 
 test("engine remembers the face while the hand hides it", () => {

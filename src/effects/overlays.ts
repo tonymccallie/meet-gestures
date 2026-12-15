@@ -1,7 +1,7 @@
 // Effects drawn over the frame, several of which follow your face or hands.
 import type { Scene } from "../types.ts";
 import {
-  clamp01, easeOutBack, easeOutCubic, envelope, facePx, lerp, pick, rand,
+  clamp01, easeOutBack, easeOutCubic, envelope, eyesPx, facePx, lerp, pick, rand,
   type Ctx, type Effect,
 } from "./core.ts";
 
@@ -323,5 +323,79 @@ export class VignettePulse implements Effect {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
     return true;
+  }
+}
+
+/** Cartoon tears: drops well up at your eyes, then gush out in arcing streams. */
+export class Tears implements Effect {
+  private static readonly EMIT_MS = 4200;
+  private drops: { eye: number; born: number; vx: number; vy: number; size: number }[] = [];
+  private lastT = 0;
+
+  draw(ctx: Ctx, w: number, h: number, t: number, scene: Scene): boolean {
+    const scale = Math.min(w, h);
+    const eyes = eyesPx(scene, w, h);
+    const dt = Math.min(100, t - this.lastT);
+    this.lastT = t;
+
+    // A few drops while welling up, then full streams.
+    if (t < Tears.EMIT_MS) {
+      const rate = t < 700 ? 0.006 : 0.07; // drops per ms per eye
+      for (let eye = 0; eye < 2; eye++) {
+        for (let n = 0; n < dt * rate || Math.random() < (dt * rate) % 1; n++) {
+          if (n > 20) break;
+          const side = eye === 0 ? -1 : 1;
+          const gush = t < 700 ? 0.15 : 1;
+          this.drops.push({
+            eye,
+            born: t - rand(0, dt),
+            vx: side * rand(0.15, 0.4) * gush * scale,
+            vy: rand(-0.25, 0) * gush * scale,
+            size: rand(0.008, 0.016) * scale,
+          });
+        }
+      }
+    }
+
+    const g = 1.6 * scale;
+    this.drops = this.drops.filter((d) => {
+      const a = (t - d.born) / 1000;
+      const e = eyes[d.eye]!;
+      const x = e.x + d.vx * a, y = e.y + d.vy * a + 0.5 * g * a * a;
+      if (y > h + 20) return false;
+      // Point the drop along its direction of travel.
+      const angle = Math.atan2(d.vy + g * a, d.vx) - Math.PI / 2;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      const r = d.size;
+      const grad = ctx.createRadialGradient(-r * 0.3, r * 0.2, r * 0.1, 0, 0, r * 1.2);
+      grad.addColorStop(0, "rgba(255,255,255,0.95)");
+      grad.addColorStop(0.35, "rgba(150,210,255,0.9)");
+      grad.addColorStop(1, "rgba(70,150,235,0.85)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI);
+      ctx.quadraticCurveTo(-r, -r * 1.2, 0, -r * 2.4);
+      ctx.quadraticCurveTo(r, -r * 1.2, r, 0);
+      ctx.fill();
+      ctx.restore();
+      return true;
+    });
+
+    // A shine pooling at each eye while it's going.
+    if (t < Tears.EMIT_MS) {
+      for (const e of eyes) {
+        const r = scale * 0.03 * clamp01(t / 500);
+        const pool = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
+        pool.addColorStop(0, "rgba(200,235,255,0.8)");
+        pool.addColorStop(1, "rgba(120,190,255,0)");
+        ctx.fillStyle = pool;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y + r * 0.2, r * 1.3, r * 0.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return t < Tears.EMIT_MS || this.drops.length > 0;
   }
 }

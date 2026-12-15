@@ -2,7 +2,7 @@
 // here, rather than in the page, keeps its WASM and model loads under the extension's
 // CSP instead of Meet's (which allows neither).
 import { FaceDetector, FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
-import { boundingBox, classifyFrame, GestureEngine } from "./gestures.ts";
+import { boundingBox, classifyFrame, GestureEngine, middleFingerBox } from "./gestures.ts";
 import { BRIDGE_TAG, type Box, type FromRecognizer, type HandObservation, type ToRecognizer } from "./types.ts";
 
 const asset = (path: string) => chrome.runtime.getURL(path);
@@ -36,7 +36,7 @@ async function init(): Promise<void> {
 }
 
 function recognize(msg: ToRecognizer): FromRecognizer {
-  if (!gestures || !faces) return { type: "frame-done", gesture: null, scene: { face: null, hands: [] } };
+  if (!gestures || !faces) return { type: "frame-done", gesture: null, scene: { face: null, eyes: [], hands: [], middleFinger: null } };
 
   const image = new ImageData(new Uint8ClampedArray(msg.buffer), msg.width, msg.height);
   // Both tasks require strictly increasing timestamps.
@@ -54,7 +54,10 @@ function recognize(msg: ToRecognizer): FromRecognizer {
   });
 
   let face: Box | null = null;
-  const box = faces.detectForVideo(image, now).detections[0]?.boundingBox;
+  const detection = faces.detectForVideo(image, now).detections[0];
+  const box = detection?.boundingBox;
+  // BlazeFace keypoints start with the right eye, then the left eye.
+  const eyes = (detection?.keypoints ?? []).slice(0, 2).map(({ x, y }) => ({ x, y }));
   if (box) {
     face = {
       minX: box.originX / msg.width,
@@ -64,21 +67,42 @@ function recognize(msg: ToRecognizer): FromRecognizer {
     };
   }
 
-  const result = engine.process({ hands, face, time: now });
+  const result = engine.process({ hands, face, eyes, time: now });
   return {
     type: "frame-done",
     gesture: result.gesture,
-    ...(__MG_DEBUG__ && { debug: describeHands(g.gestures, classifyFrame(hands, result.face)) }),
+    ...(__MG_DEBUG__ && { debug: describeHands(g.gestures, hands, result.face, classifyFrame(hands, result.face)) }),
     // Positions for effects that follow you.
-    scene: { face: result.face, hands: hands.map((h) => boundingBox(h.landmarks)) },
+    scene: {
+      face: result.face,
+      eyes: result.eyes,
+      hands: hands.map((h) => boundingBox(h.landmarks)),
+      middleFinger: middleFingerBox(hands),
+    },
   };
 }
 
-/** e.g. "Thumb_Up .9 (None .1) | Closed_Fist .6 (Thumb_Up .3) -> thumbsUp" */
-function describeHands(perHand: { categoryName: string; score: number }[][], label: string | null): string {
+/**
+ * e.g. "Thumb_Up .9 (None .1) @[1.4,0.5 h0.9] | ... -> thumbsUp". The @[x,y h] part
+ * is the hand's center and height in face units: x 0..1 spans the face box's width,
+ * y 0..1 its height, h is hand height / face height.
+ */
+function describeHands(
+  perHand: { categoryName: string; score: number }[][],
+  hands: HandObservation[],
+  face: Box | null,
+  label: string | null,
+): string {
   const fmt = (c?: { categoryName: string; score: number }) => (c ? `${c.categoryName} ${c.score.toFixed(1).replace(/^0/, "")}` : "");
-  const hands = perHand.map((cats) => `${fmt(cats[0])}${cats[1] ? ` (${fmt(cats[1])})` : ""}`);
-  return `${hands.join(" | ") || "no hands"} -> ${label ?? "-"}`;
+  const where = (h?: HandObservation) => {
+    if (!h || !face) return "";
+    const b = boundingBox(h.landmarks);
+    const fw = face.maxX - face.minX, fh = face.maxY - face.minY;
+    const x = ((b.minX + b.maxX) / 2 - face.minX) / fw, y = ((b.minY + b.maxY) / 2 - face.minY) / fh;
+    return ` @[${x.toFixed(1)},${y.toFixed(1)} h${((b.maxY - b.minY) / fh).toFixed(1)}]`;
+  };
+  const out = perHand.map((cats, i) => `${fmt(cats[0])}${cats[1] ? ` (${fmt(cats[1])})` : ""}${where(hands[i])}`);
+  return `${out.join(" | ") || "no hands"}${face ? "" : " (no face)"} -> ${label ?? "-"}`;
 }
 
 function attach(port: MessagePort): void {
@@ -89,7 +113,7 @@ function attach(port: MessagePort): void {
       send(recognize(e.data));
     } catch (err) {
       console.error("[meet-gestures] recognition failed", err);
-      send({ type: "frame-done", gesture: null, scene: { face: null, hands: [] } });
+      send({ type: "frame-done", gesture: null, scene: { face: null, eyes: [], hands: [], middleFinger: null } });
     }
   };
   init().then(

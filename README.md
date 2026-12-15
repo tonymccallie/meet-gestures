@@ -13,15 +13,16 @@ A Chrome extension that recognizes hand gestures in Google Meet.
 | ☝️ Point up | Spotlight |
 | 🫶 Heart hands | Hearts |
 | 👐 Jazz hands | Sparkles |
-| 😭 Crying (fists under both eyes) | Rain cloud |
+| 😭 Crying (fists under both eyes) | Tears |
+| 🖕 Middle finger | Censored: pixelated with a "CENSORED" bar while you hold it |
 | 🤦 Facepalm (open hand over your face) | 🤦 emoji burst |
 | 🤫 Shush (finger to lips) | Mute microphone |
 | 👂 Cup your ear, held 1s | Unmute microphone |
 | ✊ Fist, held 1.5s | Off (assign anything) |
 
-Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 19 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
+Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 21 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
 
-Effects: balloons, bubbles, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, math equations, thought bubble and zoom punch follow your face or hands.
+Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.
 
 Raising your hand isn't included, because Meet detects that gesture itself.
 
@@ -53,7 +54,7 @@ Logs are under `[meet-gestures]` at the Verbose level.
 - **`src/recognizer.ts`** runs in a hidden extension iframe, where MediaPipe's WASM and models are allowed to load (Meet's CSP blocks them in the page). It runs the gesture recognizer and a face detector, and returns at most one debounced gesture per frame.
 - **`src/catalog.ts`** lists every gesture and action with the default pairing; the settings page is generated from it.
 - **`src/effects/`** has the effects: `particles.ts` (things that fly across the frame), `overlays.ts` (things drawn over you, several following your face), `frame.ts` (zoom and glitch, which rework the camera image), `text.ts` (code rain, math equations).
-- **`src/gestures.ts`** is the classification and debouncing logic: pure functions, unit tested. Shush, heart hands, jazz hands, cupped ear and crying are custom detectors built from finger landmarks. A facepalm is an open hand covering the last-known face box. The face box is remembered for 3s, because the hand hides the face.
+- **`src/gestures.ts`** is the classification and debouncing logic: pure functions, unit tested. Shush, heart hands, jazz hands, cupped ear, crying and middle finger are custom detectors built from finger landmarks. A facepalm is an open hand covering the last-known face box. The face box is remembered for 3s, because the hand hides the face.
 - **`src/meet-actions.ts`** has every interaction with Meet's DOM, found by `aria-label`. **When Meet changes its UI, look here first.**
 - **`src/isolated.ts`** is the content script that has `chrome.*` access. It injects the iframe, connects it to the main-world script with a `MessageChannel`, and relays settings.
 

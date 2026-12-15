@@ -43,6 +43,16 @@ export function facePx(scene: Scene, w: number, h: number): { x: number; y: numb
   return { x: ((f.minX + f.maxX) / 2) * w, y: ((f.minY + f.maxY) / 2) * h, fw, fh, top: f.minY * h };
 }
 
+/** Both eyes in pixels, left of frame first; estimated from the face box when the detector gave none. */
+export function eyesPx(scene: Scene, w: number, h: number): { x: number; y: number }[] {
+  if (scene.eyes.length >= 2) {
+    return scene.eyes.map((e) => ({ x: e.x * w, y: e.y * h })).sort((a, b) => a.x - b.x);
+  }
+  const f = facePx(scene, w, h);
+  const y = f.top + f.fh * 0.38;
+  return [{ x: f.x - f.fw * 0.2, y }, { x: f.x + f.fw * 0.2, y }];
+}
+
 /** Reusable offscreen copy of the current frame, for effects that redraw the camera image. */
 export function snapshot(ctx: Ctx, w: number, h: number, cache: { canvas?: OffscreenCanvas }): OffscreenCanvas {
   if (!cache.canvas || cache.canvas.width !== w || cache.canvas.height !== h) cache.canvas = new OffscreenCanvas(w, h);
@@ -64,8 +74,8 @@ function lerpBox(a: Box, b: Box, k: number): Box {
 /** Holds the running effects and draws them each frame. */
 export class EffectsLayer {
   private running: { effect: Effect; start: number }[] = [];
-  private target: Scene = { face: null, hands: [] };
-  private scene: Scene = { face: null, hands: [] };
+  private target: Scene = { face: null, eyes: [], hands: [], middleFinger: null };
+  private scene: Scene = { face: null, eyes: [], hands: [], middleFinger: null };
 
   add(effect: Effect): void {
     this.running.push({ effect, start: performance.now() });
@@ -82,9 +92,15 @@ export class EffectsLayer {
 
   draw(ctx: Ctx, w: number, h: number): void {
     const t = this.target;
+    const prevEyes = this.scene.eyes;
     this.scene = {
       face: t.face && this.scene.face ? lerpBox(this.scene.face, t.face, 0.25) : t.face,
+      eyes: t.eyes.map((e, i) => {
+        const p = prevEyes[i];
+        return p ? { x: lerp(p.x, e.x, 0.25), y: lerp(p.y, e.y, 0.25) } : e;
+      }),
       hands: t.hands,
+      middleFinger: t.middleFinger,
     };
     const now = performance.now();
     // Frame-transforming effects first, so overlays land on the reworked image.

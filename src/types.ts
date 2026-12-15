@@ -12,6 +12,7 @@ export type GestureId =
   | "shush"
   | "earCup"
   | "cry"
+  | "middleFinger"
   | "fist";
 
 export type EffectId =
@@ -33,7 +34,9 @@ export type EffectId =
   | "thoughtBubble"
   | "vignettePulse"
   | "burst"
-  | "emojiRain";
+  | "emojiRain"
+  | "tears"
+  | "censor";
 
 /** What a gesture does: an in-video effect, a Meet action, or nothing. */
 export type ActionId = EffectId | "reaction" | "mute" | "unmute" | "off";
@@ -75,6 +78,8 @@ export interface FrameObservation {
   hands: HandObservation[];
   /** Face box seen in this frame, if any. */
   face: Box | null;
+  /** The face detector's eye keypoints for this frame, if it saw a face. */
+  eyes?: Point[];
   /** Milliseconds, monotonic. */
   time: number;
 }
@@ -82,7 +87,11 @@ export interface FrameObservation {
 /** Where things are in the frame, for effects that follow you. Normalized coordinates. */
 export interface Scene {
   face: Box | null;
+  /** Both eyes, when known. */
+  eyes: Point[];
   hands: Box[];
+  /** The hand currently showing a middle finger, so it can be censored. */
+  middleFinger: Box | null;
 }
 
 // Messages over the MessagePort between the page (main world) and the recognizer iframe.

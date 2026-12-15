@@ -140,6 +140,8 @@ const layer = new EffectsLayer();
 // Where the stand-in person is, so effects that follow you have something to follow.
 const SCENE: Scene = {
   face: { minX: 0.42, minY: 0.2, maxX: 0.58, maxY: 0.55 },
+  eyes: [{ x: 0.47, y: 0.33 }, { x: 0.53, y: 0.33 }],
+  middleFinger: null,
   hands: [
     { minX: 0.16, minY: 0.32, maxX: 0.28, maxY: 0.58 },
     { minX: 0.72, minY: 0.32, maxX: 0.84, maxY: 0.58 },

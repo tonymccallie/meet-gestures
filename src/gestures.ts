@@ -51,17 +51,20 @@ function dist(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** Remembers the last face box, since covering your face hides it from the detector. */
+/** Remembers the last face, since covering your face hides it from the detector. */
 export class FaceMemory {
   private box: Box | null = null;
+  private eyes: Point[] = [];
   private seenAt = -Infinity;
 
-  update(face: Box | null, time: number): Box | null {
+  update(face: Box | null, time: number, eyes: Point[] = []): { box: Box | null; eyes: Point[] } {
     if (face) {
       this.box = face;
+      this.eyes = eyes;
       this.seenAt = time;
     }
-    return time - this.seenAt <= FACE_MEMORY_MS ? this.box : null;
+    const fresh = time - this.seenAt <= FACE_MEMORY_MS;
+    return { box: fresh ? this.box : null, eyes: fresh ? this.eyes : [] };
   }
 }
 
@@ -105,6 +108,21 @@ function fingersUp(h: Hand): boolean {
   const w = h.lm[WRIST], t = h.lm[MIDDLE_TIP];
   // Image y grows downward.
   return !!(w && t) && w.y - t.y > 0.5 * (h.box.maxY - h.box.minY);
+}
+
+function isMiddleFinger(h: Hand): boolean {
+  return (
+    extended(h, MIDDLE_TIP, MIDDLE_PIP) &&
+    !extended(h, INDEX_TIP, INDEX_PIP) &&
+    !extended(h, RING_TIP, RING_PIP) &&
+    !extended(h, PINKY_TIP, PINKY_PIP)
+  );
+}
+
+/** The box of a hand showing a middle finger, if any (for censoring it). */
+export function middleFingerBox(observed: HandObservation[]): Box | null {
+  const h = observed.map((o) => describe(o, null)).find(isMiddleFinger);
+  return h ? h.box : null;
 }
 
 /** Index finger up with its tip over the mouth: lower half of the face box, roughly centered. */
@@ -185,6 +203,8 @@ function isHeart(a: Hand, b: Hand): boolean {
 export function classifyFrame(observed: HandObservation[], face: Box | null): GestureId | null {
   const hands = observed.map((h) => describe(h, face));
 
+  // Censoring should win over anything else in the frame.
+  if (hands.some(isMiddleFinger)) return "middleFinger";
   // Gestures made at the face come first: they'd otherwise read as other gestures.
   if (hands.some((h) => isShush(h, face))) return "shush";
   if (hands.length >= 2 && isHeart(hands[0]!, hands[1]!)) return "heart";
@@ -222,6 +242,8 @@ export interface StabilizerOptions {
   releaseMs: number;
   /** Minimum time between two firings of the same gesture. */
   cooldownMs: number;
+  /** Per-gesture cooldown overrides. */
+  cooldownOverrides?: Partial<Record<GestureId, number>>;
 }
 
 export const DEFAULT_STABILIZER: StabilizerOptions = {
@@ -242,11 +264,15 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
     // Unmutes by default: make it deliberate.
     earCup: 1000,
     cry: 600,
+    // Censoring should kick in as fast as the frame count allows.
+    middleFinger: 0,
     fist: 1500,
   },
   minFrames: 3,
   releaseMs: 400,
   cooldownMs: 3000,
+  // A finger raised again right away must be censored again.
+  cooldownOverrides: { middleFinger: 0 },
 };
 
 /** Two-hand gestures and their one-hand versions. */
@@ -294,7 +320,8 @@ export class Stabilizer {
     if (!c || c === this.latched) return null;
     if (this.candidateFrames < this.opts.minFrames) return null;
     if (time - this.candidateSince < this.opts.holdMs[c]) return null;
-    if (time - (this.lastFired.get(c) ?? -Infinity) < this.opts.cooldownMs) return null;
+    const cooldown = this.opts.cooldownOverrides?.[c] ?? this.opts.cooldownMs;
+    if (time - (this.lastFired.get(c) ?? -Infinity) < cooldown) return null;
 
     this.latched = c;
     this.latchedSeenAt = time;
@@ -312,8 +339,8 @@ export class GestureEngine {
     this.stabilizer = new Stabilizer(opts);
   }
 
-  process(frame: FrameObservation): { gesture: GestureId | null; face: Box | null } {
-    const face = this.faces.update(frame.face, frame.time);
-    return { gesture: this.stabilizer.push(classifyFrame(frame.hands, face), frame.time), face };
+  process(frame: FrameObservation): { gesture: GestureId | null; face: Box | null; eyes: Point[] } {
+    const { box: face, eyes } = this.faces.update(frame.face, frame.time, frame.eyes);
+    return { gesture: this.stabilizer.push(classifyFrame(frame.hands, face), frame.time), face, eyes };
   }
 }
