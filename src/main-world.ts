@@ -2,12 +2,11 @@
 // Meet's scripts, so it can wrap getUserMedia. Each camera track Meet asks for is
 // replaced by a generated track: frames pass through untouched unless an effect is
 // running, and a downscaled copy goes to the recognizer about 10 times a second.
-import { Balloons, Confetti, EffectsLayer, EmojiBurst } from "./effects.ts";
-import { sendReaction } from "./meet-actions.ts";
+import { defaultSettings } from "./catalog.ts";
+import { createEffect, EffectsLayer, isEffect } from "./effects/index.ts";
+import { sendReaction, setMicrophone } from "./meet-actions.ts";
 import {
   BRIDGE_TAG,
-  DEFAULT_SETTINGS,
-  GESTURE_SETTING,
   type BridgeMessage,
   type FromRecognizer,
   type GestureId,
@@ -22,7 +21,7 @@ const IN_FLIGHT_TIMEOUT_MS = 2000;
 
 const log = (...args: unknown[]) => console.debug("[meet-gestures]", ...args);
 
-let settings: Settings = DEFAULT_SETTINGS;
+let settings: Settings = defaultSettings();
 let port: MessagePort | null = null;
 let recognizerReady = false;
 let inFlightSince: number | null = null;
@@ -70,6 +69,7 @@ function attachRecognizer(p: MessagePort): void {
       console.error("[meet-gestures] recognizer failed to load:", msg.message);
     } else if (msg.type === "frame-done") {
       inFlightSince = null;
+      effects.setScene(msg.scene);
       if (msg.gesture) void onGesture(msg.gesture);
     }
   };
@@ -77,31 +77,23 @@ function attachRecognizer(p: MessagePort): void {
 
 // ---- Gesture actions ----
 
-function gestureEnabled(g: GestureId): boolean {
-  return settings.enabled && settings.gestures[GESTURE_SETTING[g]];
-}
-
 function anyGestureEnabled(): boolean {
-  return settings.enabled && Object.values(settings.gestures).some(Boolean);
+  return settings.enabled && Object.values(settings.gestures).some((b) => b.action !== "off");
 }
 
 async function onGesture(g: GestureId): Promise<void> {
-  if (!gestureEnabled(g)) return;
-  log("gesture", g);
-  switch (g) {
-    case "thumbsUp":
-      if ((await sendReaction("👍", /thumbs? up/)) === "unavailable") effects.add(new EmojiBurst("👍"));
-      break;
-    case "facepalm":
-      // Meet's reaction set may not include a facepalm; draw one into the video instead.
-      if ((await sendReaction("🤦", /face ?palm/)) === "unavailable") effects.add(new EmojiBurst("🤦"));
-      break;
-    case "peace":
-      effects.add(new Balloons());
-      break;
-    case "doublePeace":
-      effects.add(new Confetti());
-      break;
+  const { action, emoji } = settings.gestures[g];
+  if (!settings.enabled || action === "off") return;
+  log("gesture", g, "->", action);
+
+  if (isEffect(action)) {
+    effects.add(createEffect(action, emoji));
+  } else if (action === "reaction") {
+    // Not every emoji is one of Meet's reactions; draw it into the video instead.
+    if ((await sendReaction(emoji)) === "unavailable") effects.add(createEffect("burst", emoji));
+  } else if (action === "mute" || action === "unmute") {
+    const r = setMicrophone(action === "mute");
+    if (r === "unavailable") log("microphone button not found");
   }
 }
 

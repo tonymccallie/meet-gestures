@@ -17,34 +17,22 @@
       </label>
     </header>
 
-    <p class="hint">Hold a gesture for about half a second while your camera is on.</p>
+    <div class="preview">
+      <canvas id="preview" width="640" height="360" aria-label="Effect preview"></canvas>
+      <p id="preview-label" class="preview-label">Press ▶ on a gesture to preview its effect</p>
+    </div>
+
+    <p class="hint">Hold a gesture for about half a second while your camera is on. Choose what each one does:</p>
 
     <fieldset id="gestures">
-      <legend>Gestures</legend>
-
-      <label class="switch row">
-        <span class="glyph" aria-hidden="true">👍</span>
-        <span class="text"><strong>Thumbs up</strong><small>Sends a thumbs-up reaction</small></span>
-        <input type="checkbox" data-gesture="thumbsUp" role="switch" />
-        <span class="track" aria-hidden="true"></span>
-      </label>
-
-      <label class="switch row">
-        <span class="glyph" aria-hidden="true">🤦</span>
-        <span class="text"><strong>Facepalm</strong><small>Hand over your face sends a facepalm</small></span>
-        <input type="checkbox" data-gesture="facepalm" role="switch" />
-        <span class="track" aria-hidden="true"></span>
-      </label>
-
-      <label class="switch row">
-        <span class="glyph" aria-hidden="true">✌️</span>
-        <span class="text"><strong>Peace sign</strong><small>Balloons; with both hands, confetti</small></span>
-        <input type="checkbox" data-gesture="peace" role="switch" />
-        <span class="track" aria-hidden="true"></span>
-      </label>
+      <legend class="sr-only">Gestures</legend>
+      <!-- Rows are generated from src/catalog.ts -->
     </fieldset>
 
-    <p class="privacy">Video is analyzed on this device and never leaves it.</p>
+    <footer>
+      <button type="button" id="reset" class="link">Reset to defaults</button>
+      <p class="privacy">Video is analyzed on this device and never leaves it.</p>
+    </footer>
   </main>
   <script src="options.js"></script>
 </body>

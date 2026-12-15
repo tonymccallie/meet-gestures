@@ -1,12 +1,12 @@
 // Isolated-world content script: the only page-side script with chrome.* APIs.
 // It injects the recognizer iframe, wires a MessageChannel between it and the
 // main-world script, and relays settings from chrome.storage.
-import { loadSettings } from "./settings.ts";
-import { BRIDGE_TAG, DEFAULT_SETTINGS, type BridgeMessage, type Settings } from "./types.ts";
+import { defaultSettings, loadSettings } from "./settings.ts";
+import { BRIDGE_TAG, type BridgeMessage, type Settings } from "./types.ts";
 
 let mainReady = false;
 let mainPort: MessagePort | null = null;
-let settings: Settings = DEFAULT_SETTINGS;
+let settings: Settings = defaultSettings();
 
 function toMain(msg: BridgeMessage, transfer: Transferable[] = []): void {
   window.postMessage(msg, location.origin, transfer);

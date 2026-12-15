@@ -5,6 +5,8 @@
 
 const LABELS = {
   reactionsToggle: /^(send a reaction|reactions|show reactions)/i,
+  micOn: /^turn off microphone/i, // shown while the mic is live
+  micOff: /^turn on microphone/i, // shown while muted
 };
 
 function findButton(label: RegExp, root: ParentNode = document): HTMLElement | null {
@@ -26,14 +28,24 @@ async function waitForButton(label: RegExp, timeoutMs = 1200): Promise<HTMLEleme
   return null;
 }
 
-export type ActionResult = "done" | "unavailable";
+export type ActionResult = "done" | "already" | "unavailable";
+
+/** Mutes or unmutes by clicking Meet's microphone button; does nothing if already there. */
+export function setMicrophone(muted: boolean): ActionResult {
+  const already = findButton(muted ? LABELS.micOff : LABELS.micOn);
+  if (already) return "already";
+  const btn = findButton(muted ? LABELS.micOn : LABELS.micOff);
+  if (!btn) return "unavailable";
+  btn.click();
+  return "done";
+}
 
 /**
- * Sends a Meet reaction, opening the reactions bar if needed. A reaction button
- * matches if its label is the emoji itself or matches `name`.
+ * Sends a Meet reaction, opening the reactions bar if needed. Meet labels each
+ * reaction button with its emoji; `name` optionally matches a spelled-out label too.
  */
-export async function sendReaction(emoji: string, name: RegExp): Promise<ActionResult> {
-  const label = new RegExp(`^(${escape(emoji)}|${name.source})`, "i");
+export async function sendReaction(emoji: string, name?: RegExp): Promise<ActionResult> {
+  const label = new RegExp(`^(${escape(emoji)}${name ? `|${name.source}` : ""})`, "i");
   let btn = findButton(label);
   let opened: HTMLElement | null = null;
 

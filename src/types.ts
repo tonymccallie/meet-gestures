@@ -1,26 +1,50 @@
-export type GestureId = "thumbsUp" | "facepalm" | "peace" | "doublePeace";
+export type GestureId =
+  | "thumbsUp"
+  | "doubleThumbsUp"
+  | "thumbsDown"
+  | "peace"
+  | "doublePeace"
+  | "rock"
+  | "pointUp"
+  | "heart"
+  | "jazzHands"
+  | "facepalm"
+  | "shush"
+  | "fist";
+
+export type EffectId =
+  | "balloons"
+  | "confetti"
+  | "fireworks"
+  | "hearts"
+  | "rainCloud"
+  | "lasers"
+  | "spotlight"
+  | "sparkles"
+  | "starburst"
+  | "disco"
+  | "snow"
+  | "bubbles"
+  | "glitch"
+  | "zoomPunch"
+  | "thoughtBubble"
+  | "vignettePulse"
+  | "burst"
+  | "emojiRain";
+
+/** What a gesture does: an in-video effect, a Meet action, or nothing. */
+export type ActionId = EffectId | "reaction" | "mute" | "unmute" | "off";
+
+export interface GestureBinding {
+  action: ActionId;
+  /** Used by actions that take an emoji: reaction, burst, emojiRain. */
+  emoji: string;
+}
 
 export interface Settings {
   enabled: boolean;
-  gestures: {
-    thumbsUp: boolean;
-    facepalm: boolean;
-    peace: boolean;
-  };
+  gestures: Record<GestureId, GestureBinding>;
 }
-
-export const DEFAULT_SETTINGS: Settings = {
-  enabled: true,
-  gestures: { thumbsUp: true, facepalm: true, peace: true },
-};
-
-/** Which settings toggle controls a gesture. */
-export const GESTURE_SETTING: Record<GestureId, keyof Settings["gestures"]> = {
-  thumbsUp: "thumbsUp",
-  facepalm: "facepalm",
-  peace: "peace",
-  doublePeace: "peace",
-};
 
 /** Normalized (0..1) axis-aligned box. */
 export interface Box {
@@ -52,6 +76,12 @@ export interface FrameObservation {
   time: number;
 }
 
+/** Where things are in the frame, for effects that follow you. Normalized coordinates. */
+export interface Scene {
+  face: Box | null;
+  hands: Box[];
+}
+
 // Messages over the MessagePort between the page (main world) and the recognizer iframe.
 export type ToRecognizer = {
   type: "frame";
@@ -63,7 +93,7 @@ export type ToRecognizer = {
 export type FromRecognizer =
   | { type: "ready" }
   | { type: "error"; message: string }
-  | { type: "frame-done"; gesture: GestureId | null };
+  | { type: "frame-done"; gesture: GestureId | null; scene: Scene };
 
 // window.postMessage envelope between the isolated and main-world content scripts.
 export const BRIDGE_TAG = "__meetGestures";

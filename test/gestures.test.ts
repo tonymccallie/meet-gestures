@@ -1,47 +1,94 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyFrame, GestureEngine, Stabilizer, DEFAULT_STABILIZER } from "../src/gestures.ts";
+import { classifyFrame, GestureEngine, Stabilizer } from "../src/gestures.ts";
 import type { Box, GestureId, HandObservation, Point } from "../src/types.ts";
 
-/** A fake hand filling `box`, with the wrist at the bottom and fingertips at the top (or reversed). */
-function hand(gesture: string, box: Box, opts: { score?: number; fingersDown?: boolean } = {}): HandObservation {
-  const landmarks: Point[] = [];
-  const cx = (box.minX + box.maxX) / 2;
-  for (let i = 0; i < 21; i++) {
-    // Spread points over the box so the bounding box matches.
-    const t = i / 20;
-    landmarks.push({ x: box.minX + (box.maxX - box.minX) * t, y: box.minY + (box.maxY - box.minY) * t });
-  }
-  const top = { x: cx, y: box.minY };
-  const bottom = { x: cx, y: box.maxY };
-  landmarks[0] = opts.fingersDown ? top : bottom; // wrist
-  landmarks[12] = opts.fingersDown ? bottom : top; // middle fingertip
-  return { gesture, score: opts.score ?? 0.9, landmarks };
+type Pose = "open" | "index" | "fist";
+
+/**
+ * A fake upright hand filling `box`: wrist at the bottom, fingers toward the top.
+ * Landmarks follow MediaPipe's layout (0 wrist, 1-4 thumb, then 4 per finger: MCP, PIP, DIP, tip).
+ */
+function hand(gesture: string, box: Box, pose: Pose = "open", score = 0.9): HandObservation {
+  const w = box.maxX - box.minX, h = box.maxY - box.minY;
+  const at = (fx: number, fy: number): Point => ({ x: box.minX + w * fx, y: box.maxY - h * fy });
+  const lm: Point[] = [at(0.5, 0)];
+  // Thumb, off to the side.
+  lm.push(at(0.3, 0.15), at(0.15, 0.3), at(0.05, 0.4), at(0, 0.5));
+  const fingerX = [0.35, 0.5, 0.65, 0.8];
+  fingerX.forEach((fx, i) => {
+    const out = pose === "open" || (pose === "index" && i === 0);
+    lm.push(at(fx, 0.5), at(fx, 0.68)); // MCP, PIP
+    // Extended fingers reach the top; curled ones fold back toward the palm.
+    lm.push(out ? at(fx, 0.84) : at(fx, 0.6), out ? at(fx, 1) : at(fx, 0.52));
+  });
+  return { gesture, score, landmarks: lm };
+}
+
+/** Moves a hand's landmark `i` to `p`. */
+function withPoint(h: HandObservation, i: number, p: Point): HandObservation {
+  const landmarks = h.landmarks.slice();
+  landmarks[i] = p;
+  return { ...h, landmarks };
 }
 
 const FACE: Box = { minX: 0.4, minY: 0.2, maxX: 0.6, maxY: 0.5 };
 const OVER_FACE: Box = { minX: 0.38, minY: 0.18, maxX: 0.62, maxY: 0.48 };
-const BESIDE_HEAD: Box = { minX: 0.1, minY: 0.1, maxX: 0.25, maxY: 0.35 };
+const LEFT_OF_HEAD: Box = { minX: 0.1, minY: 0.1, maxX: 0.25, maxY: 0.35 };
+const RIGHT_OF_HEAD: Box = { minX: 0.75, minY: 0.1, maxX: 0.9, maxY: 0.35 };
 const LOW: Box = { minX: 0.1, minY: 0.7, maxX: 0.25, maxY: 0.95 };
+/** Below the chin, so only the raised index fingertip reaches the mouth. */
+const AT_CHIN: Box = { minX: 0.45, minY: 0.4, maxX: 0.55, maxY: 0.62 };
 
-test("open palm over the face is a facepalm", () => {
+test("open hand over the face is a facepalm", () => {
   assert.equal(classifyFrame([hand("Open_Palm", OVER_FACE)], FACE), "facepalm");
   assert.equal(classifyFrame([hand("None", OVER_FACE)], FACE), "facepalm");
 });
 
-test("open palm away from the face is nothing (Meet handles hand raising itself)", () => {
-  assert.equal(classifyFrame([hand("Open_Palm", BESIDE_HEAD)], FACE), null);
-  assert.equal(classifyFrame([hand("Open_Palm", LOW)], null), null);
+test("index finger at the lips is a shush, even when MediaPipe can't name it", () => {
+  assert.equal(classifyFrame([hand("Pointing_Up", AT_CHIN, "index")], FACE), "shush");
+  assert.equal(classifyFrame([hand("None", AT_CHIN, "index")], FACE), "shush");
 });
 
-test("peace, double peace, thumbs up", () => {
-  assert.equal(classifyFrame([hand("Victory", BESIDE_HEAD)], FACE), "peace");
-  assert.equal(classifyFrame([hand("Victory", BESIDE_HEAD), hand("Victory", LOW)], FACE), "doublePeace");
-  assert.equal(classifyFrame([hand("Thumb_Up", LOW)], FACE), "thumbsUp");
+test("pointing up away from the face is point up", () => {
+  assert.equal(classifyFrame([hand("Pointing_Up", LEFT_OF_HEAD, "index")], FACE), "pointUp");
+});
+
+test("one open palm is nothing; two upright open palms are jazz hands", () => {
+  assert.equal(classifyFrame([hand("Open_Palm", LEFT_OF_HEAD)], FACE), null);
+  assert.equal(
+    classifyFrame([hand("Open_Palm", LEFT_OF_HEAD), hand("Open_Palm", RIGHT_OF_HEAD)], FACE),
+    "jazzHands",
+  );
+});
+
+test("heart hands: index tips touching above thumb tips touching", () => {
+  const left = withPoint(withPoint(hand("None", { minX: 0.3, minY: 0.5, maxX: 0.5, maxY: 0.8 }), 8, { x: 0.5, y: 0.52 }), 4, { x: 0.5, y: 0.75 });
+  const right = withPoint(withPoint(hand("None", { minX: 0.5, minY: 0.5, maxX: 0.7, maxY: 0.8 }), 8, { x: 0.51, y: 0.52 }), 4, { x: 0.51, y: 0.75 });
+  assert.equal(classifyFrame([left, right], FACE), "heart");
+  // Same hands pulled apart: no heart.
+  const apart = withPoint(withPoint(right, 8, { x: 0.68, y: 0.52 }), 4, { x: 0.68, y: 0.75 });
+  assert.notEqual(classifyFrame([left, apart], FACE), "heart");
+});
+
+test("one- and two-handed canned gestures", () => {
+  const cases: [string[], GestureId][] = [
+    [["Thumb_Up"], "thumbsUp"],
+    [["Thumb_Up", "Thumb_Up"], "doubleThumbsUp"],
+    [["Victory"], "peace"],
+    [["Victory", "Victory"], "doublePeace"],
+    [["Thumb_Down"], "thumbsDown"],
+    [["ILoveYou"], "rock"],
+    [["Closed_Fist"], "fist"],
+  ];
+  for (const [gestures, expected] of cases) {
+    const hands = gestures.map((g, i) => hand(g, i === 0 ? LOW : RIGHT_OF_HEAD, "fist"));
+    assert.equal(classifyFrame(hands, FACE), expected, gestures.join("+"));
+  }
 });
 
 test("low-confidence gestures are ignored", () => {
-  assert.equal(classifyFrame([hand("Thumb_Up", LOW, { score: 0.4 })], FACE), null);
+  assert.equal(classifyFrame([hand("Thumb_Up", LOW, "fist", 0.4)], FACE), null);
 });
 
 /** Feeds `label` every 100ms from `from` to `to` and returns what fired. */
@@ -56,29 +103,35 @@ function feed(s: Stabilizer, label: GestureId | null, from: number, to: number):
 
 test("stabilizer fires once per hold, only after the hold time", () => {
   const s = new Stabilizer();
-  assert.deepEqual(feed(s, "thumbsUp", 0, 300), []);
-  assert.deepEqual(feed(s, "thumbsUp", 400, 3000), ["thumbsUp"]);
+  assert.deepEqual(feed(s, "thumbsDown", 0, 400), []);
+  assert.deepEqual(feed(s, "thumbsDown", 500, 3000), ["thumbsDown"]);
 });
 
 test("stabilizer ignores a brief flicker", () => {
   const s = new Stabilizer();
-  assert.deepEqual(feed(s, "thumbsUp", 0, 200), []);
+  assert.deepEqual(feed(s, "thumbsDown", 0, 200), []);
   assert.deepEqual(feed(s, null, 300, 400), []);
-  assert.deepEqual(feed(s, "thumbsUp", 500, 700), []);
+  assert.deepEqual(feed(s, "thumbsDown", 500, 700), []);
 });
 
 test("stabilizer refires only after release and cooldown", () => {
   const s = new Stabilizer();
-  assert.deepEqual(feed(s, "thumbsUp", 0, 1000), ["thumbsUp"]);
+  assert.deepEqual(feed(s, "thumbsDown", 0, 1000), ["thumbsDown"]);
   assert.deepEqual(feed(s, null, 1100, 1600), []);
   // Released, but still inside the 3s cooldown.
-  assert.deepEqual(feed(s, "thumbsUp", 1700, 2900), []);
-  assert.deepEqual(feed(s, "thumbsUp", 3000, 3500), ["thumbsUp"]);
+  assert.deepEqual(feed(s, "thumbsDown", 1700, 2900), []);
+  assert.deepEqual(feed(s, "thumbsDown", 3000, 3600), ["thumbsDown"]);
 });
 
-test("peace held long enough to become double peace fires double peace first", () => {
-  const s = new Stabilizer(DEFAULT_STABILIZER);
-  const fired = [...feed(s, "peace", 0, 300), ...feed(s, "doublePeace", 400, 1500)];
+test("a fist must be held 1.5s", () => {
+  const s = new Stabilizer();
+  assert.deepEqual(feed(s, "fist", 0, 1400), []);
+  assert.deepEqual(feed(s, "fist", 1500, 1600), ["fist"]);
+});
+
+test("raising a second hand upgrades to the two-hand gesture without firing the one-hand one", () => {
+  const s = new Stabilizer();
+  const fired = [...feed(s, "peace", 0, 400), ...feed(s, "doublePeace", 500, 1500)];
   assert.deepEqual(fired, ["doublePeace"]);
 });
 
@@ -87,7 +140,7 @@ test("engine remembers the face while the hand hides it", () => {
   const fired: (GestureId | null)[] = [];
   engine.process({ hands: [], face: FACE, time: 0 });
   for (let t = 100; t <= 1000; t += 100) {
-    fired.push(engine.process({ hands: [hand("Open_Palm", OVER_FACE)], face: null, time: t }));
+    fired.push(engine.process({ hands: [hand("Open_Palm", OVER_FACE)], face: null, time: t }).gesture);
   }
   assert.deepEqual(fired.filter(Boolean), ["facepalm"]);
 });

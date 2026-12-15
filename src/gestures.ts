@@ -2,6 +2,17 @@
 // Pure logic, no browser APIs, so it can be unit tested in Node.
 import type { Box, FrameObservation, GestureId, HandObservation, Point } from "./types.ts";
 
+// MediaPipe hand landmark indices.
+const WRIST = 0;
+const THUMB_TIP = 4;
+const INDEX_PIP = 6;
+const INDEX_TIP = 8;
+const MIDDLE_PIP = 10;
+const MIDDLE_TIP = 12;
+const RING_PIP = 14;
+const RING_TIP = 16;
+const PINKY_PIP = 18;
+const PINKY_TIP = 20;
 
 const MIN_SCORE = 0.6;
 /** Fraction of the face box a hand must cover to count as a facepalm. */
@@ -33,6 +44,10 @@ function intersection(a: Box, b: Box): number {
   });
 }
 
+function dist(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 /** Remembers the last face box, since covering your face hides it from the detector. */
 export class FaceMemory {
   private box: Box | null = null;
@@ -47,32 +62,98 @@ export class FaceMemory {
   }
 }
 
-function coversFace(hand: HandObservation, face: Box | null): boolean {
-  if (!face) return false;
-  const faceArea = area(face);
-  if (faceArea === 0) return false;
-  return intersection(boundingBox(hand.landmarks), face) / faceArea >= FACEPALM_COVERAGE;
+/** A hand plus the derived facts the rules below need. */
+interface Hand {
+  raw: HandObservation;
+  lm: Point[];
+  box: Box;
+  /** Hand height in normalized units, used to scale distance thresholds. */
+  size: number;
+  coversFace: boolean;
 }
 
-function isConfident(hand: HandObservation, gesture: string): boolean {
-  return hand.gesture === gesture && hand.score >= MIN_SCORE;
+function describe(h: HandObservation, face: Box | null): Hand {
+  const box = boundingBox(h.landmarks);
+  let coversFace = false;
+  if (face && area(face) > 0) coversFace = intersection(box, face) / area(face) >= FACEPALM_COVERAGE;
+  return { raw: h, lm: h.landmarks, box, size: Math.max(box.maxY - box.minY, box.maxX - box.minX), coversFace };
+}
+
+function is(h: Hand, gesture: string): boolean {
+  return h.raw.gesture === gesture && h.raw.score >= MIN_SCORE;
+}
+
+/** A finger counts as extended when its tip is clearly farther from the wrist than its middle joint. */
+function extended(h: Hand, tip: number, pip: number): boolean {
+  const w = h.lm[WRIST], t = h.lm[tip], p = h.lm[pip];
+  return !!(w && t && p) && dist(t, w) > dist(p, w) * 1.15;
+}
+
+function onlyIndexExtended(h: Hand): boolean {
+  return (
+    extended(h, INDEX_TIP, INDEX_PIP) &&
+    !extended(h, MIDDLE_TIP, MIDDLE_PIP) &&
+    !extended(h, RING_TIP, RING_PIP) &&
+    !extended(h, PINKY_TIP, PINKY_PIP)
+  );
+}
+
+function fingersUp(h: Hand): boolean {
+  const w = h.lm[WRIST], t = h.lm[MIDDLE_TIP];
+  // Image y grows downward.
+  return !!(w && t) && w.y - t.y > 0.5 * (h.box.maxY - h.box.minY);
+}
+
+/** Index finger up with its tip over the mouth: lower half of the face box, roughly centered. */
+function isShush(h: Hand, face: Box | null): boolean {
+  if (!face) return false;
+  const tip = h.lm[INDEX_TIP];
+  if (!tip || !(is(h, "Pointing_Up") || onlyIndexExtended(h))) return false;
+  const fw = face.maxX - face.minX, fh = face.maxY - face.minY;
+  return (
+    tip.x > face.minX + fw * 0.2 &&
+    tip.x < face.maxX - fw * 0.2 &&
+    tip.y > face.minY + fh * 0.55 &&
+    tip.y < face.maxY + fh * 0.15
+  );
+}
+
+/** Two hands making a heart: index tips touching above, thumb tips touching below. */
+function isHeart(a: Hand, b: Hand): boolean {
+  const ai = a.lm[INDEX_TIP], bi = b.lm[INDEX_TIP], at = a.lm[THUMB_TIP], bt = b.lm[THUMB_TIP];
+  if (!ai || !bi || !at || !bt) return false;
+  const near = 0.35 * Math.max(a.size, b.size);
+  const indexTop = (ai.y + bi.y) / 2, thumbBottom = (at.y + bt.y) / 2;
+  return dist(ai, bi) < near && dist(at, bt) < near && thumbBottom - indexTop > 0.3 * Math.max(a.size, b.size);
 }
 
 /**
  * Classifies a single frame. Returns the strongest gesture present, or null.
  * `face` should be the remembered face box (see FaceMemory), not just this frame's.
  */
-export function classifyFrame(hands: HandObservation[], face: Box | null): GestureId | null {
-  // A flat hand (or one MediaPipe can't name) over the face.
-  if (hands.some((h) => coversFace(h, face) && (h.gesture === "Open_Palm" || h.gesture === "None"))) {
+export function classifyFrame(observed: HandObservation[], face: Box | null): GestureId | null {
+  const hands = observed.map((h) => describe(h, face));
+
+  // Gestures made at the face come first: they'd otherwise read as other gestures.
+  if (hands.some((h) => isShush(h, face))) return "shush";
+  if (hands.length >= 2 && isHeart(hands[0]!, hands[1]!)) return "heart";
+  if (hands.some((h) => h.coversFace && (h.raw.gesture === "Open_Palm" || h.raw.gesture === "None"))) {
     return "facepalm";
   }
 
-  const free = hands.filter((h) => !coversFace(h, face));
-  const peaces = free.filter((h) => isConfident(h, "Victory")).length;
-  if (peaces >= 2) return "doublePeace";
-  if (peaces === 1) return "peace";
-  if (free.some((h) => isConfident(h, "Thumb_Up"))) return "thumbsUp";
+  const free = hands.filter((h) => !h.coversFace);
+  const count = (g: string) => free.filter((h) => is(h, g)).length;
+
+  if (count("Victory") >= 2) return "doublePeace";
+  if (count("Thumb_Up") >= 2) return "doubleThumbsUp";
+  if (free.filter((h) => is(h, "Open_Palm") && fingersUp(h)).length >= 2) return "jazzHands";
+
+  if (count("Victory") === 1) return "peace";
+  if (count("Thumb_Up") === 1) return "thumbsUp";
+  if (count("Thumb_Down") >= 1) return "thumbsDown";
+  if (count("ILoveYou") >= 1) return "rock";
+  if (count("Pointing_Up") >= 1) return "pointUp";
+  if (count("Closed_Fist") >= 1) return "fist";
   return null;
 }
 
@@ -89,12 +170,21 @@ export interface StabilizerOptions {
 
 export const DEFAULT_STABILIZER: StabilizerOptions = {
   holdMs: {
-    thumbsUp: 450,
-    facepalm: 500,
-    // Longer than doublePeace, so raising two hands one after the other
-    // gives the second hand time to arrive.
+    // One-hand versions wait longer than their two-hand versions, so raising
+    // both hands one after the other gives the second hand time to arrive.
+    thumbsUp: 700,
+    doubleThumbsUp: 450,
     peace: 700,
     doublePeace: 450,
+    thumbsDown: 500,
+    rock: 500,
+    pointUp: 600,
+    heart: 500,
+    jazzHands: 500,
+    facepalm: 500,
+    shush: 600,
+    // Unmutes by default: make it deliberate.
+    fist: 1500,
   },
   minFrames: 3,
   releaseMs: 400,
@@ -151,8 +241,8 @@ export class GestureEngine {
     this.stabilizer = new Stabilizer(opts);
   }
 
-  process(frame: FrameObservation): GestureId | null {
+  process(frame: FrameObservation): { gesture: GestureId | null; face: Box | null } {
     const face = this.faces.update(frame.face, frame.time);
-    return this.stabilizer.push(classifyFrame(frame.hands, face), frame.time);
+    return { gesture: this.stabilizer.push(classifyFrame(frame.hands, face), frame.time), face };
   }
 }

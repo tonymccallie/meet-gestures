@@ -2,7 +2,7 @@
 // here, rather than in the page, keeps its WASM and model loads under the extension's
 // CSP instead of Meet's (which allows neither).
 import { FaceDetector, FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
-import { GestureEngine } from "./gestures.ts";
+import { boundingBox, GestureEngine } from "./gestures.ts";
 import { BRIDGE_TAG, type Box, type FromRecognizer, type HandObservation, type ToRecognizer } from "./types.ts";
 
 const asset = (path: string) => chrome.runtime.getURL(path);
@@ -36,7 +36,7 @@ async function init(): Promise<void> {
 }
 
 function recognize(msg: ToRecognizer): FromRecognizer {
-  if (!gestures || !faces) return { type: "frame-done", gesture: null };
+  if (!gestures || !faces) return { type: "frame-done", gesture: null, scene: { face: null, hands: [] } };
 
   const image = new ImageData(new Uint8ClampedArray(msg.buffer), msg.width, msg.height);
   // Both tasks require strictly increasing timestamps.
@@ -64,7 +64,13 @@ function recognize(msg: ToRecognizer): FromRecognizer {
     };
   }
 
-  return { type: "frame-done", gesture: engine.process({ hands, face, time: now }) };
+  const result = engine.process({ hands, face, time: now });
+  return {
+    type: "frame-done",
+    gesture: result.gesture,
+    // Positions for effects that follow you.
+    scene: { face: result.face, hands: hands.map((h) => boundingBox(h.landmarks)) },
+  };
 }
 
 function attach(port: MessagePort): void {
@@ -75,7 +81,7 @@ function attach(port: MessagePort): void {
       send(recognize(e.data));
     } catch (err) {
       console.error("[meet-gestures] recognition failed", err);
-      send({ type: "frame-done", gesture: null });
+      send({ type: "frame-done", gesture: null, scene: { face: null, hands: [] } });
     }
   };
   init().then(
