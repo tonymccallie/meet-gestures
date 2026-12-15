@@ -13,7 +13,8 @@
     "dev": "node build.mjs --watch",
     "typecheck": "tsc",
     "package": "npm run build && cd dist && zip -qr ../meet-gestures.zip .",
-    "postinstall": "node scripts/fetch-assets.mjs"
+    "postinstall": "node scripts/fetch-assets.mjs",
+    "build:debug": "MG_DEBUG=1 node build.mjs"
   },
   "keywords": [],
   "author": "",

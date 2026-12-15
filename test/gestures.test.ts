@@ -91,6 +91,15 @@ test("low-confidence gestures are ignored", () => {
   assert.equal(classifyFrame([hand("Thumb_Up", LOW, "fist", 0.4)], FACE), null);
 });
 
+test("a two-hand gesture accepts a less certain second hand", () => {
+  // Scores seen live: the second thumb hovered around 0.5-0.65.
+  const hands = [hand("Thumb_Up", LOW, "fist", 0.7), hand("Thumb_Up", RIGHT_OF_HEAD, "fist", 0.5)];
+  assert.equal(classifyFrame(hands, FACE), "doubleThumbsUp");
+  // But not two uncertain hands.
+  const weak = [hand("Thumb_Up", LOW, "fist", 0.45), hand("Thumb_Up", RIGHT_OF_HEAD, "fist", 0.45)];
+  assert.equal(classifyFrame(weak, FACE), null);
+});
+
 /** Feeds `label` every 100ms from `from` to `to` and returns what fired. */
 function feed(s: Stabilizer, label: GestureId | null, from: number, to: number): GestureId[] {
   const fired: GestureId[] = [];
@@ -133,6 +142,21 @@ test("raising a second hand upgrades to the two-hand gesture without firing the 
   const s = new Stabilizer();
   const fired = [...feed(s, "peace", 0, 400), ...feed(s, "doublePeace", 500, 1500)];
   assert.deepEqual(fired, ["doublePeace"]);
+});
+
+test("a second hand flickering in and out still fires the two-hand gesture, once", () => {
+  const s = new Stabilizer();
+  const fired: GestureId[] = [];
+  for (let t = 0; t <= 2000; t += 100) {
+    const g = s.push(t % 200 === 0 ? "doubleThumbsUp" : "thumbsUp", t);
+    if (g) fired.push(g);
+  }
+  assert.deepEqual(fired, ["doubleThumbsUp"]);
+});
+
+test("one thumb held alone still fires thumbs up", () => {
+  const s = new Stabilizer();
+  assert.deepEqual(feed(s, "thumbsUp", 0, 1500), ["thumbsUp"]);
 });
 
 test("engine remembers the face while the hand hides it", () => {

@@ -2,7 +2,7 @@
 // here, rather than in the page, keeps its WASM and model loads under the extension's
 // CSP instead of Meet's (which allows neither).
 import { FaceDetector, FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
-import { boundingBox, GestureEngine } from "./gestures.ts";
+import { boundingBox, classifyFrame, GestureEngine } from "./gestures.ts";
 import { BRIDGE_TAG, type Box, type FromRecognizer, type HandObservation, type ToRecognizer } from "./types.ts";
 
 const asset = (path: string) => chrome.runtime.getURL(path);
@@ -68,9 +68,17 @@ function recognize(msg: ToRecognizer): FromRecognizer {
   return {
     type: "frame-done",
     gesture: result.gesture,
+    ...(__MG_DEBUG__ && { debug: describeHands(g.gestures, classifyFrame(hands, result.face)) }),
     // Positions for effects that follow you.
     scene: { face: result.face, hands: hands.map((h) => boundingBox(h.landmarks)) },
   };
+}
+
+/** e.g. "Thumb_Up .9 (None .1) | Closed_Fist .6 (Thumb_Up .3) -> thumbsUp" */
+function describeHands(perHand: { categoryName: string; score: number }[][], label: string | null): string {
+  const fmt = (c?: { categoryName: string; score: number }) => (c ? `${c.categoryName} ${c.score.toFixed(1).replace(/^0/, "")}` : "");
+  const hands = perHand.map((cats) => `${fmt(cats[0])}${cats[1] ? ` (${fmt(cats[1])})` : ""}`);
+  return `${hands.join(" | ") || "no hands"} -> ${label ?? "-"}`;
 }
 
 function attach(port: MessagePort): void {

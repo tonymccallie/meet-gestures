@@ -26,6 +26,7 @@ let port: MessagePort | null = null;
 let recognizerReady = false;
 let inFlightSince: number | null = null;
 let lastSample = 0;
+let lastDebug = "";
 const effects = new EffectsLayer();
 
 // ---- Bridge to the isolated content script ----
@@ -70,6 +71,7 @@ function attachRecognizer(p: MessagePort): void {
     } else if (msg.type === "frame-done") {
       inFlightSince = null;
       effects.setScene(msg.scene);
+      if (msg.debug && msg.debug !== lastDebug) log((lastDebug = msg.debug));
       if (msg.gesture) void onGesture(msg.gesture);
     }
   };

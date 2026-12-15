@@ -93,7 +93,7 @@ export type ToRecognizer = {
 export type FromRecognizer =
   | { type: "ready" }
   | { type: "error"; message: string }
-  | { type: "frame-done"; gesture: GestureId | null; scene: Scene };
+  | { type: "frame-done"; gesture: GestureId | null; scene: Scene; debug?: string };
 
 // window.postMessage envelope between the isolated and main-world content scripts.
 export const BRIDGE_TAG = "__meetGestures";

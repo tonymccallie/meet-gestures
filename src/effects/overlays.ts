@@ -19,9 +19,10 @@ export class RainCloud implements Effect {
     if (t > RainCloud.DURATION) return false;
     const env = envelope(t, RainCloud.DURATION, 400, 700);
     const f = facePx(scene, w, h);
-    const cw = Math.max(f.fw * 2, w * 0.22);
+    const cw = Math.max(f.fw * 1.5, w * 0.16);
     const cx = f.x;
-    const cy = Math.max(cw * 0.36, f.top - f.fh * 0.3) - (1 - easeOutCubic(t / 600)) * h * 0.3 + Math.sin(t / 400) * h * 0.005;
+    // Well clear of the top of your head, but never off the top of the frame.
+    const cy = Math.max(cw * 0.3, f.top - f.fh * 0.75) - (1 - easeOutCubic(t / 600)) * h * 0.3 + Math.sin(t / 400) * h * 0.005;
 
     // Gloomy tint.
     ctx.fillStyle = `rgba(15,25,45,${0.3 * env})`;
@@ -252,7 +253,7 @@ export class Starburst implements Effect {
   }
 }
 
-/** A mirror ball drops in, colored lights sweep the room, and the color shifts. */
+/** Colored lights sweep the room while the color shifts. */
 export class Disco implements Effect {
   private static readonly DURATION = 6000;
   private spots = Array.from({ length: 16 }, (_, i) => ({
@@ -267,9 +268,9 @@ export class Disco implements Effect {
     if (t > Disco.DURATION) return false;
     const env = envelope(t, Disco.DURATION, 500, 800);
     const s = t / 1000;
-    const r = h * 0.085;
+    // The lights circle a point above the frame's center.
     const bx = w / 2;
-    const by = lerp(-r * 2, h * 0.14, easeOutBack(t / 700));
+    const by = h * 0.14;
 
     // Color wash.
     ctx.globalCompositeOperation = "soft-light";
@@ -292,39 +293,6 @@ export class Disco implements Effect {
       ctx.fill();
     }
 
-    // The ball: string, body, rotating facets.
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = env;
-    ctx.strokeStyle = "#bbb";
-    ctx.lineWidth = Math.max(1, h * 0.003);
-    ctx.beginPath();
-    ctx.moveTo(bx, 0);
-    ctx.lineTo(bx, by - r);
-    ctx.stroke();
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(bx, by, r, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = "#6b6f78";
-    ctx.fillRect(bx - r, by - r, r * 2, r * 2);
-    const cell = r / 4;
-    const shift = (s * cell * 2) % cell;
-    for (let gx = -r - cell; gx < r + cell; gx += cell) {
-      for (let gy = -r; gy < r; gy += cell) {
-        const k = Math.sin((gx + shift) * 0.9 + gy * 1.7 + s * 3);
-        ctx.fillStyle = `hsl(220,8%,${55 + k * 30}%)`;
-        ctx.fillRect(bx + gx + shift + 1, by + gy + 1, cell - 2, cell - 2);
-      }
-    }
-    ctx.restore();
-    // Glints.
-    ctx.fillStyle = "#fff";
-    for (let i = 0; i < 3; i++) {
-      const a = s * 2 + i * 2.1;
-      const tw = Math.max(0, Math.sin(s * 6 + i * 2));
-      ctx.globalAlpha = env * tw;
-      star(ctx, bx + Math.cos(a) * r * 0.6, by + Math.sin(a) * r * 0.5, r * 0.45 * tw, 0);
-    }
     return true;
   }
 }

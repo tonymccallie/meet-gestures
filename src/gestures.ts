@@ -14,7 +14,10 @@ const RING_TIP = 16;
 const PINKY_PIP = 18;
 const PINKY_TIP = 20;
 
-const MIN_SCORE = 0.6;
+// MediaPipe's canned-gesture scores for a clear gesture sit around 0.55-0.75.
+const MIN_SCORE = 0.55;
+/** In a two-hand gesture, the second hand may be less certain than the first. */
+const PARTNER_SCORE = 0.4;
 /** Fraction of the face box a hand must cover to count as a facepalm. */
 const FACEPALM_COVERAGE = 0.35;
 /** How long a face box stays valid after the face was last seen (a hand over the face hides it). */
@@ -143,9 +146,12 @@ export function classifyFrame(observed: HandObservation[], face: Box | null): Ge
 
   const free = hands.filter((h) => !h.coversFace);
   const count = (g: string) => free.filter((h) => is(h, g)).length;
+  /** Both hands make `g`: one confidently, the other at least plausibly. */
+  const pair = (g: string) =>
+    count(g) >= 1 && free.filter((h) => h.raw.gesture === g && h.raw.score >= PARTNER_SCORE).length >= 2;
 
-  if (count("Victory") >= 2) return "doublePeace";
-  if (count("Thumb_Up") >= 2) return "doubleThumbsUp";
+  if (pair("Victory")) return "doublePeace";
+  if (pair("Thumb_Up")) return "doubleThumbsUp";
   if (free.filter((h) => is(h, "Open_Palm") && fingersUp(h)).length >= 2) return "jazzHands";
 
   if (count("Victory") === 1) return "peace";
@@ -191,6 +197,10 @@ export const DEFAULT_STABILIZER: StabilizerOptions = {
   cooldownMs: 3000,
 };
 
+/** Two-hand gestures and their one-hand versions. */
+const PAIRS: Partial<Record<GestureId, GestureId>> = { thumbsUp: "doubleThumbsUp", peace: "doublePeace" };
+const SINGLE_OF = Object.fromEntries(Object.entries(PAIRS).map(([one, two]) => [two, one])) as Partial<Record<GestureId, GestureId>>;
+
 /** Debounces per-frame labels into one event per deliberate gesture. */
 export class Stabilizer {
   private candidate: GestureId | null = null;
@@ -209,6 +219,15 @@ export class Stabilizer {
     if (this.latched) {
       if (label === this.latched) this.latchedSeenAt = time;
       else if (time - this.latchedSeenAt >= this.opts.releaseMs) this.latched = null;
+    }
+
+    // A second hand often flickers in and out of detection. While holding a
+    // two-hand gesture, a frame with one hand doesn't restart the hold, and
+    // seeing the second hand upgrades a one-hand hold in progress.
+    if (label && this.candidate && SINGLE_OF[this.candidate] === label) {
+      label = this.candidate;
+    } else if (label && this.candidate && PAIRS[this.candidate] === label) {
+      this.candidate = label;
     }
 
     if (label !== this.candidate) {

@@ -18,6 +18,8 @@ const options = {
   sourcemap: watch ? "inline" : false,
   minify: !watch,
   logLevel: "info",
+  // MG_DEBUG=1 logs what MediaPipe sees for each hand, for tuning gestures.
+  define: { __MG_DEBUG__: JSON.stringify(!!process.env.MG_DEBUG) },
 };
 
 if (watch) {
