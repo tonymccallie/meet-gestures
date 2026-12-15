@@ -410,12 +410,12 @@ export class ThisIsFine implements Effect {
   private readonly flames = Array.from({ length: 22 }, (_, i) => ({
     x: (i + rand(-0.25, 0.25)) / 21,
     phase: rand(0, Math.PI * 2),
-    speed: rand(0.0018, 0.003),
+    speed: rand(0.0009, 0.0015),
     width: rand(0.07, 0.1),
     curl: Math.random() < 0.5 ? -1 : 1,
   }));
   private readonly embers = Array.from({ length: 28 }, () => ({
-    x: rand(0, 1), phase: rand(0, 1), speed: rand(0.00005, 0.0001), size: rand(0.004, 0.008), drift: rand(0, Math.PI * 2),
+    x: rand(0, 1), phase: rand(0, 1), speed: rand(0.000025, 0.00005), size: rand(0.004, 0.008), drift: rand(0, Math.PI * 2),
   }));
   private readonly smoke = Array.from({ length: 14 }, (_, i) => ({ x: i / 13, r: rand(0.09, 0.15), phase: rand(0, Math.PI * 2) }));
 
@@ -439,8 +439,8 @@ export class ThisIsFine implements Effect {
     ctx.fillStyle = haze;
     ctx.fillRect(0, 0, w, smokeDepth * 1.6);
     for (const s of this.smoke) {
-      const x = (s.x + t * 0.00001 * (s.phase > 3 ? 1 : -1)) * w;
-      const y = smokeDepth * (0.6 + 0.25 * Math.sin(t / 1800 + s.phase));
+      const x = (s.x + t * 0.000005 * (s.phase > 3 ? 1 : -1)) * w;
+      const y = smokeDepth * (0.6 + 0.25 * Math.sin(t / 3600 + s.phase));
       const r = s.r * w;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(55, 48, 45, ${0.5 * env})`);
@@ -456,9 +456,9 @@ export class ThisIsFine implements Effect {
       const flicker = 0.85 + 0.15 * Math.sin(t * f.speed + f.phase);
       return {
         x: f.x * w,
-        fh: h * (0.07 + 0.78 * edge ** 1.8) * flicker * grow,
+        fh: h * (0.05 + 0.55 * edge ** 1.8) * flicker * grow,
         fw: w * f.width * (0.7 + 0.5 * edge),
-        sway: Math.sin(t / 900 + f.phase) * 0.25,
+        sway: Math.sin(t / 1800 + f.phase) * 0.25,
         curl: f.curl,
       };
     }).filter((f) => f.fh > 2);
