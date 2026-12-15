@@ -1,7 +1,8 @@
 // Isolated-world content script: the only page-side script with chrome.* APIs.
 // It injects the recognizer iframe, wires a MessageChannel between it and the
-// main-world script, and relays settings from chrome.storage.
-import { defaultSettings, loadSettings } from "./settings.ts";
+// main-world script, relays settings from chrome.storage, and shows the in-meeting control.
+import { PageControl } from "./page-control.ts";
+import { defaultSettings, loadSettings, saveSettings } from "./settings.ts";
 import { BRIDGE_TAG, type BridgeMessage, type Settings } from "./types.ts";
 
 let mainReady = false;
@@ -55,13 +56,25 @@ window.addEventListener("message", (e: MessageEvent) => {
   if (e.data.type === "main-hello") {
     mainReady = true;
     flush();
+  } else if (e.data.type === "fired") {
+    control.flash(e.data.gesture);
   }
 });
 // In case the main-world script loaded first and its hello went unheard.
 toMain({ [BRIDGE_TAG]: true, type: "isolated-hello" });
 
+const control = new PageControl({
+  onToggle: async (enabled) => {
+    settings = await loadSettings();
+    settings.enabled = enabled;
+    await saveSettings(settings); // onChanged below relays it to the page
+  },
+  onOpenSettings: () => void chrome.runtime.sendMessage({ type: "open-settings" }),
+});
+
 async function refreshSettings(): Promise<void> {
   settings = await loadSettings();
+  control.setEnabled(settings.enabled);
   flush();
 }
 void refreshSettings();

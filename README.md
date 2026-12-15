@@ -23,6 +23,8 @@ A Chrome extension that recognizes hand gestures in Google Meet.
 | 👂 Cup your ear, held 1s | Unmute microphone |
 | ✊ Fist, held 1.5s | Off (assign anything) |
 
+In a meeting, a small pill (bottom left; drag it anywhere) turns gestures on and off, opens settings with its ⚙, and briefly shows each gesture as it fires. Alt+Shift+G toggles gestures too.
+
 Every gesture can be set to any action from the toolbar popup (also under the extension's Options): one of 22 in-video effects, a Meet reaction, mute, unmute, or off. Each row has a preview button. Effects that take an emoji (Meet reaction, emoji burst, emoji rain) get an emoji field.
 
 Effects: balloons, bubbles, censored, code rain, confetti, disco, fireworks, glitch, hearts, lasers, math equations, rain cloud, snow, sparkles, spotlight, tears, technical difficulties, thought bubble, vignette pulse, zoom punch, emoji burst, emoji rain. They're all drawn in code (no image assets), and the rain cloud, spotlight, sparkles, tears, math equations, thought bubble and zoom punch follow your face or hands.
@@ -59,6 +61,7 @@ Logs are under `[meet-gestures]` at the Verbose level.
 - **`src/effects/`** has the effects: `particles.ts` (things that fly across the frame), `overlays.ts` (things drawn over you, several following your face), `frame.ts` (zoom and glitch, which rework the camera image), `text.ts` (code rain, math equations).
 - **`src/gestures.ts`** is the classification and debouncing logic: pure functions, unit tested. Shush, heart hands, jazz hands, cupped ear, crying, middle finger and crossed fingers are custom detectors built from finger landmarks. A facepalm is an open hand covering the last-known face box. The face box is remembered for 3s, because the hand hides the face.
 - **`src/meet-actions.ts`** has every interaction with Meet's DOM, found by `aria-label`. **When Meet changes its UI, look here first.**
+- **`src/page-control.ts`** is the in-meeting pill, in a closed shadow root on `<html>`. **`src/background.ts`** opens settings for it and handles the shortcut.
 - **`src/isolated.ts`** is the content script that has `chrome.*` access. It injects the iframe, connects it to the main-world script with a `MessageChannel`, and relays settings.
 
 ## Known limits

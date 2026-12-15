@@ -87,6 +87,7 @@ async function onGesture(g: GestureId): Promise<void> {
   const { action, emoji } = settings.gestures[g];
   if (!settings.enabled || action === "off") return;
   log("gesture", g, "->", action);
+  toIsolated({ [BRIDGE_TAG]: true, type: "fired", gesture: g });
 
   if (isEffect(action)) {
     effects.add(createEffect(action, emoji));

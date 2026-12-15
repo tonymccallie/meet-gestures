@@ -118,5 +118,7 @@ export type BridgeMessage =
   | { [BRIDGE_TAG]: true; type: "main-hello" }
   | { [BRIDGE_TAG]: true; type: "port" }
   | { [BRIDGE_TAG]: true; type: "settings"; settings: Settings }
+  /** A gesture just fired; the in-meeting control shows it. */
+  | { [BRIDGE_TAG]: true; type: "fired"; gesture: GestureId }
   /** Fires a gesture as if it had been seen; for trying effects from the console. */
   | { [BRIDGE_TAG]: true; type: "simulate"; gesture: GestureId };

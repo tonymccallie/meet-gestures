@@ -7,6 +7,19 @@ import { BRIDGE_TAG, type Box, type FromRecognizer, type HandObservation, type T
 
 const asset = (path: string) => chrome.runtime.getURL(path);
 
+// MediaPipe's WASM writes its routine log lines (glog style, "W1215 12:00:00.000 ...",
+// and "INFO: ...") at error and warning level. Chrome lists those on the extension's
+// Errors page as if something broke, so send them to debug instead. Anything else,
+// including our own failures, still goes through.
+const MEDIAPIPE_LOG = /^(INFO:|[IWE]\d{4} \d\d:\d\d:\d\d)/;
+for (const level of ["error", "warn", "info", "log"] as const) {
+  const original = console[level].bind(console);
+  console[level] = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && MEDIAPIPE_LOG.test(args[0])) console.debug(...args);
+    else original(...args);
+  };
+}
+
 let gestures: GestureRecognizer | null = null;
 let faces: FaceDetector | null = null;
 const engine = new GestureEngine();
@@ -18,6 +31,11 @@ async function load(delegate: "GPU" | "CPU") {
     baseOptions: { modelAssetPath: asset("models/gesture_recognizer.task"), delegate },
     runningMode: "VIDEO",
     numHands: 2,
+    // The defaults (0.5) often lost the second hand of a two-hand gesture,
+    // especially the back of a hand. The gesture rules filter what counts.
+    minHandDetectionConfidence: 0.35,
+    minHandPresenceConfidence: 0.35,
+    minTrackingConfidence: 0.35,
   });
   const f = await FaceDetector.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: asset("models/blaze_face_short_range.tflite"), delegate },
